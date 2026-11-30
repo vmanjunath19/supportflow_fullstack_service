@@ -5,6 +5,8 @@ import { TrackTicketsPage } from './pages/portal/TrackTicketsPage';
 import { WorkspacePage } from './pages/WorkspacePage';
 import { PortalLayout } from './components/portal/PortalLayout';
 import { TicketDetailPage } from './pages/portal/TicketDetailPage';
+import { AuthCallbackPage } from './pages/portal/AuthCallbackPage';
+import { Toaster } from 'sonner';
 
 export function App() {
   return (
@@ -16,6 +18,7 @@ export function App() {
           <Route path="tickets" element={<TrackTicketsPage />} />
           <Route path="tickets/new" element={<SubmitTicketPage />} />
           <Route path="tickets/:ticketId" element={<TicketDetailPage />} />
+          <Route path="auth/callback" element={<AuthCallbackPage />} />
         </Route>
 
         {/* Internal SupportFlow Agent Workspace */}
@@ -24,6 +27,7 @@ export function App() {
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <Toaster position="bottom-right" richColors />
     </BrowserRouter>
   );
 }

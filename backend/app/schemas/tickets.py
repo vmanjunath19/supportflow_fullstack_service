@@ -1,80 +1,34 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any
-from typing import Annotated
+from typing import Annotated, Any, Literal
 from uuid import UUID
-from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
-from typing import Any
 
 
 class TicketStatus(str, Enum):
     NEW = "New"
     TRIAGED = "Triaged"
     IN_PROGRESS = "In Progress"
-    BLOCKED = "Blocked"
+    WAITING_ON_CUSTOMER = "Waiting on Customer"
     RESOLVED = "Resolved"
     CLOSED = "Closed"
-    
+    BLOCKED = "Blocked"
+
+
 class TicketCategory(str, Enum):
-    SOFTWARE = "Software"
-    HARDWARE = "Hardware"
-    NETWORK = "Network"
-    ACCESS_IAM = "Access & IAM"
-    DATABASE_CLOUD = "Database & Cloud"
+    SOFTWARE_AND_APPS = "Software & Apps"
+    ACCESS_AND_IAM = "Access & IAM"
+    NETWORK_AND_VPN = "Network & VPN"
+    HARDWARE_AND_DEVICES = "Hardware & Devices"
+    DATABASE_AND_CLOUD = "Database & Cloud"
     OTHER = "Other"
+
 
 class TicketPriority(str, Enum):
     LOW = "Low"
     MEDIUM = "Medium"
     HIGH = "High"
     URGENT = "Urgent"
-    
-class Ticket(BaseModel):
-    model_config = ConfigDict(from_attributes=True, extra="ignore")
-
-    id: UUID
-    ticket_number: int
-    title: str
-    description: str
-    category: TicketCategory
-    priority: TicketPriority
-    status: TicketStatus
-    requester_email: EmailStr
-    team_id: UUID | None = None
-    sla_policy_id: UUID | None = None
-    resolution_notes: str | None = None
-    sla_due_at: datetime | None = None
-    resolved_at: datetime | None = None
-    created_at: datetime
-    updated_at: datetime | None = None
-
-class TicketAuditEvent(BaseModel):
-    model_config = ConfigDict(from_attributes=True, extra="ignore")
-
-    id: UUID
-    ticket_id: UUID
-    event_type: str
-    actor: str | None = None
-    previous_state: str | dict[str, Any] | None = None
-    new_state: str | dict[str, Any] | None = None
-    metadata: dict[str, Any] | None = None
-    idempotency_key: str | None = None
-    created_at: datetime
-
-class TicketSlaDetails(BaseModel):
-    sla_due_at: datetime | None = None
-    is_breached: bool = False
-    remaining_seconds: int | None = Field(
-        default=None,
-        description="Seconds until SLA breach (negative if breached, null if no SLA due date or ticket is closed/resolved)",
-        
-    )
-
-class TicketDetailResponse(BaseModel):
-    ticket: Ticket
-    sla: TicketSlaDetails
-    audit_events: list[TicketAuditEvent] = Field(default_factory=list)
 
 
 class ImpactLevel(str, Enum):
@@ -89,9 +43,117 @@ class UrgencyLevel(str, Enum):
     HIGH = "High"
 
 
+class CreateTicketRequest(BaseModel):
+    title: str = Field(min_length=4, max_length=200)
+    description: str = Field(min_length=10, max_length=5000)
+    category: TicketCategory
+    priority: TicketPriority = TicketPriority.MEDIUM
+    impact: str | None = None
+    urgency: str | None = None
+    requester_email: EmailStr
+
+
+class UpdateTicketRequest(BaseModel):
+    status: TicketStatus | None = None
+    priority: TicketPriority | None = None
+    team_id: str | None = None
+    resolution_notes: str | None = None
+    actor: str | None = None
+
+
+class TicketResponse(BaseModel):
+    id: str
+    ticket_number: int
+    title: str
+    description: str
+    category: str
+    priority: str
+    status: str
+    requester_id: str | None = None
+    requester_email: str
+    team_id: str | None = None
+    sla_policy_id: str | None = None
+    resolution_notes: str | None = None
+    sla_due_at: datetime | None = None
+    resolved_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+class TicketSlaSummary(BaseModel):
+    sla_due_at: datetime | None = None
+    is_breached: bool = False
+    remaining_seconds: int | None = None
+
+
+class TicketEventResponse(BaseModel):
+    id: str
+    ticket_id: str
+    actor: str
+    event_type: str
+    previous_state: str | None = None
+    new_state: str | None = None
+    metadata: dict[str, Any] | None = None
+    created_at: datetime
+
+
+class Ticket(BaseModel):
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
+
+    id: UUID
+    ticket_number: int
+    title: str
+    description: str
+    category: TicketCategory
+    priority: TicketPriority
+    status: TicketStatus
+    requester_id: UUID | None = None
+    requester_email: EmailStr
+    team_id: UUID | None = None
+    sla_policy_id: UUID | None = None
+    resolution_notes: str | None = None
+    sla_due_at: datetime | None = None
+    resolved_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+class TicketAuditEvent(BaseModel):
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
+
+    id: UUID
+    ticket_id: UUID
+    event_type: str
+    actor: str | None = None
+    previous_state: str | dict[str, Any] | None = None
+    new_state: str | dict[str, Any] | None = None
+    metadata: dict[str, Any] | None = None
+    idempotency_key: str | None = None
+    created_at: datetime
+
+
+class TicketSlaDetails(BaseModel):
+    sla_due_at: datetime | None = None
+    is_breached: bool = False
+    remaining_seconds: int | None = Field(
+        default=None,
+        description="Seconds until SLA breach (negative if breached, null if no SLA due date or ticket is closed/resolved)",
+    )
+
+
+class TicketDetailResponse(BaseModel):
+    ticket: TicketResponse
+    sla: TicketSlaSummary
+    audit_events: list[TicketEventResponse]
+
+
 # Reusable trimmed string constraint
-NonBlankTitle = Annotated[str, Field(min_length=3, max_length=200, description="Concise summary of the incident")]
-NonBlankDescription = Annotated[str, Field(min_length=5, max_length=5000, description="Detailed problem description")]
+NonBlankTitle = Annotated[
+    str, Field(min_length=3, max_length=200, description="Concise summary of the incident")
+]
+NonBlankDescription = Annotated[
+    str, Field(min_length=5, max_length=5000, description="Detailed problem description")
+]
 
 
 class TicketCreate(BaseModel):
@@ -170,6 +232,7 @@ class TicketFilter(BaseModel):
             raise ValueError("created_from must be earlier than or equal to created_to")
         return self
 
+
 class PaginationMeta(BaseModel):
     total: int
     limit: int
@@ -177,6 +240,9 @@ class PaginationMeta(BaseModel):
     count: int
     has_more: bool
 
+
 class PaginatedTicketsResponse(BaseModel):
-    items: list[Ticket]
-    pagination: PaginationMeta
+    items: list[TicketResponse]
+    total: int | None = None
+    limit: int = 50
+    offset: int = 0

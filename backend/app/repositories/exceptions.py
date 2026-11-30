@@ -3,7 +3,7 @@ class RepositoryError(Exception):
 
 
 class TicketNotFoundError(RepositoryError):
-    """Raised when a requested ticket ID does not exist."""
+    """Raised when a requested ticket ID does not exist or is hidden by RLS."""
 
 
 class IllegalTransitionError(RepositoryError):
@@ -12,3 +12,11 @@ class IllegalTransitionError(RepositoryError):
 
 class RepositoryValidationError(RepositoryError):
     """Raised when data violates database constraints or foreign keys."""
+
+
+class RepositoryPermissionError(RepositoryError):
+    """Raised when PostgreSQL RLS or role privileges deny an operation."""
+
+
+class RepositoryConflictError(RepositoryError):
+    """Raised when a database unique constraint fails."""

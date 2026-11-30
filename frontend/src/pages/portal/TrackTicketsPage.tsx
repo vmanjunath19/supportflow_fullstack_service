@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   History,
+  Lock,
   PlusCircle,
   RefreshCw,
   Search,
@@ -12,22 +13,15 @@ import {
   X,
 } from 'lucide-react';
 import { PriorityBadge, StatusBadge } from '../../components/TicketBadges';
+import { AuthModal } from '../../components/portal/AuthModal';
 import { EmptyState } from '../../components/portal/EmptyState';
 import {
   TicketDetailSkeleton,
   TicketListSkeleton,
 } from '../../components/portal/PortalSkeletons';
-import type { Ticket, TicketEvent, TicketStatus } from '../../types/database';
-
-interface TicketDetailPayload {
-  ticket: Ticket;
-  sla: {
-    sla_due_at: string | null;
-    is_breached: boolean;
-    remaining_seconds: number | null;
-  };
-  audit_events: TicketEvent[];
-}
+import { useAuthSession } from '../../hooks/useAuthSession';
+import { ApiError, ticketsApi, type TicketDetailResponse } from '../../lib/apiClient';
+import type { Ticket, TicketStatus } from '../../types/database';
 
 type TicketBucketTab = 'open' | 'resolved' | 'all';
 
@@ -109,7 +103,9 @@ function SlaCountdownBadge({
 export function TrackTicketsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeEmail = searchParams.get('email') ?? '';
+  const { user, isLoading: authLoading } = useAuthSession();
 
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [emailFilter, setEmailFilter] = useState(activeEmail);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<TicketStatus | 'ALL'>('ALL');
@@ -121,7 +117,7 @@ export function TrackTicketsPage() {
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const [selectedDetail, setSelectedDetail] = useState<TicketDetailPayload | null>(null);
+  const [selectedDetail, setSelectedDetail] = useState<TicketDetailResponse | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   // 1-second ticker for live SLA countdowns
@@ -136,6 +132,15 @@ export function TrackTicketsPage() {
 
   const fetchTickets = useCallback(
     async (email: string, { silent = false }: { silent?: boolean } = {}) => {
+      if (authLoading) return;
+
+      if (!user) {
+        setTickets([]);
+        setLoading(false);
+        setIsRefreshing(false);
+        return;
+      }
+
       if (silent) {
         setIsRefreshing(true);
       } else {
@@ -144,18 +149,17 @@ export function TrackTicketsPage() {
       setError(null);
 
       try {
-        const params = new URLSearchParams({ limit: '50' });
-        if (email.trim()) {
-          params.set('requester_email', email.trim());
-        }
-        const res = await fetch(`/api/tickets?${params.toString()}`);
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.detail || 'Failed to load tickets.');
-        }
+        // Backend PostgreSQL RLS automatically scopes rows to `auth.uid()` (or agent's assigned queue)
+        const data = await ticketsApi.list({
+          requester_email: email.trim() || undefined,
+          limit: 50,
+        });
         setTickets(data.items ?? []);
       } catch (err) {
-        if (!silent) {
+        if (err instanceof ApiError && err.status === 401) {
+          setAuthModalOpen(true);
+          setError('Session expired. Please sign in to view your tickets.');
+        } else if (!silent) {
           setError(err instanceof Error ? err.message : 'Unable to load tickets.');
         }
       } finally {
@@ -163,28 +167,32 @@ export function TrackTicketsPage() {
         setIsRefreshing(false);
       }
     },
-    []
+    [authLoading, user]
   );
 
   useEffect(() => {
-    fetchTickets(activeEmail);
+    void fetchTickets(activeEmail);
   }, [activeEmail, fetchTickets]);
 
-  // Real-time background status polling every 20 seconds
+  // Real-time background status polling every 20 seconds when signed in
   useEffect(() => {
+    if (!user) return;
     const interval = window.setInterval(() => {
-      fetchTickets(activeEmail, { silent: true });
+      void fetchTickets(activeEmail, { silent: true });
     }, 20_000);
     return () => window.clearInterval(interval);
-  }, [activeEmail, fetchTickets]);
+  }, [activeEmail, fetchTickets, user]);
 
   async function openTicketDetail(ticketId: string) {
     setLoadingDetail(true);
     try {
-      const res = await fetch(`/api/tickets/${ticketId}`);
-      if (res.ok) {
-        const data = (await res.json()) as TicketDetailPayload;
-        setSelectedDetail(data);
+      const data = await ticketsApi.getById(ticketId);
+      setSelectedDetail(data);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setAuthModalOpen(true);
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to load ticket details.');
       }
     } finally {
       setLoadingDetail(false);
@@ -285,7 +293,7 @@ export function TrackTicketsPage() {
 
           <button
             type="button"
-            onClick={() => fetchTickets(activeEmail, { silent: true })}
+            onClick={() => void fetchTickets(activeEmail, { silent: true })}
             title="Refresh ticket statuses"
             aria-label="Refresh ticket statuses"
             className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50 cursor-pointer"
@@ -305,6 +313,28 @@ export function TrackTicketsPage() {
           </Link>
         </div>
       </div>
+
+      {/* Sign-in Banner when unauthenticated */}
+      {!authLoading && !user && (
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <div className="flex items-start gap-3">
+            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div>
+              <p className="text-sm font-semibold text-amber-900">Sign in to view your tickets</p>
+              <p className="mt-0.5 text-xs text-amber-800">
+                Your tickets are protected by Row-Level Security. Sign in to load requests associated with your account.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAuthModalOpen(true)}
+            className="shrink-0 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+          >
+            Sign In
+          </button>
+        </div>
+      )}
 
       {/* Open / Resolved Tabs + Keyword Search & Status Filter */}
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-3">
@@ -410,7 +440,7 @@ export function TrackTicketsPage() {
       </div>
 
       {/* Ticket List / Skeleton / Empty States */}
-      {loading ? (
+      {loading || authLoading ? (
         <TicketListSkeleton count={4} />
       ) : error ? (
         <div
@@ -470,11 +500,11 @@ export function TrackTicketsPage() {
               key={ticket.id}
               role="button"
               tabIndex={0}
-              onClick={() => openTicketDetail(ticket.id)}
+              onClick={() => void openTicketDetail(ticket.id)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  openTicketDetail(ticket.id);
+                  void openTicketDetail(ticket.id);
                 }
               }}
               className="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
@@ -607,6 +637,8 @@ export function TrackTicketsPage() {
           </div>
         </div>
       )}
+
+      <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
     </div>
   );
 }

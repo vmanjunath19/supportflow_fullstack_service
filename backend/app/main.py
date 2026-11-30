@@ -1,28 +1,27 @@
 import logging
 import os
+import time
+import uuid
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
+from pathlib import Path
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-
-from app.routers import classification, health, webhooks
-from app.routers.webhooks import get_supabase_admin
-from app.services.sla_escalation import run_sla_escalation_sweep
-from app.services.retry_queue import process_retry_queue
-
-from app.core.logging import configure_structured_logging
-from app.middleware.request_logging import CorrelationLoggingMiddleware
-from app.routers import tickets
-import time
-import uuid
-from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
-from contextvars import ContextVar
+
 from app.core.config import get_settings
-from pathlib import Path
+from app.core.database import close_db_pool, init_db_pool
+from app.core.logging import configure_structured_logging
+from app.middleware.jwt_auth import SupabaseJWTMiddleware
+from app.middleware.request_logging import CorrelationLoggingMiddleware
+from app.routers import auth, classification, health, tickets, webhooks
+from app.routers.webhooks import get_supabase_admin
+from app.services.retry_queue import process_retry_queue
+from app.services.sla_escalation import run_sla_escalation_sweep
 
 ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
 load_dotenv(dotenv_path=ENV_PATH, override=True)
@@ -32,14 +31,16 @@ settings = get_settings()
 
 configure_structured_logging()
 
-load_dotenv()
-
-logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
 logger = logging.getLogger("supportflow.main")
 
 SLA_POLL_INTERVAL_SECONDS = int(os.getenv("SLA_POLL_INTERVAL_SECONDS", "60"))
 RETRY_POLL_INTERVAL_SECONDS = int(os.getenv("RETRY_POLL_INTERVAL_SECONDS", "30"))
 scheduler = AsyncIOScheduler()
+
 
 class ObservabilityMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
@@ -71,8 +72,10 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
         response.headers["X-Response-Time-Ms"] = f"{duration_ms:.2f}"
 
         level = (
-            logging.ERROR if response.status_code >= 500
-            else logging.WARNING if response.status_code >= 400
+            logging.ERROR
+            if response.status_code >= 500
+            else logging.WARNING
+            if response.status_code >= 400
             else logging.INFO
         )
         logger.log(
@@ -89,12 +92,14 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
         correlation_id_var.reset(token)
         return response
 
+
 async def scheduled_sla_job() -> None:
     try:
         supabase = get_supabase_admin()
         await run_sla_escalation_sweep(supabase)
     except Exception:
         logger.exception("Scheduled SLA escalation sweep failed")
+
 
 async def scheduled_retry_job() -> None:
     try:
@@ -103,9 +108,16 @@ async def scheduled_retry_job() -> None:
     except Exception:
         logger.exception("Scheduled retry queue sweep failed")
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting SupportFlow FastAPI automation microservice")
+    pool = await init_db_pool()
+    if pool is not None:
+        logger.info("PostgreSQL AsyncConnectionPool initialized")
+    else:
+        logger.warning("DATABASE_URL not set; PostgreSQL pool skipped")
+
     scheduler.add_job(
         scheduled_sla_job,
         trigger=IntervalTrigger(seconds=SLA_POLL_INTERVAL_SECONDS),
@@ -127,9 +139,13 @@ async def lifespan(app: FastAPI):
         SLA_POLL_INTERVAL_SECONDS,
         RETRY_POLL_INTERVAL_SECONDS,
     )
-    yield
-    scheduler.shutdown(wait=False)
-    logger.info("APScheduler workers stopped")
+    try:
+        yield
+    finally:
+        scheduler.shutdown(wait=False)
+        logger.info("APScheduler workers stopped")
+        await close_db_pool()
+        logger.info("PostgreSQL AsyncConnectionPool closed")
 
 
 app = FastAPI(
@@ -141,9 +157,18 @@ app = FastAPI(
     debug=settings.debug,
 )
 
+# Routers
+app.include_router(auth.router)
+app.include_router(webhooks.router, prefix="/api/v1/webhooks", tags=["Webhooks"])
+app.include_router(health.router)
+app.include_router(classification.router, prefix=settings.api_v1_prefix, tags=["Classification"])
+app.include_router(tickets.router, prefix="/api/v1/tickets")
+app.include_router(tickets.router, prefix="/api/tickets", include_in_schema=False)
 
+# Middleware stack (added bottom-to-top: CORSMiddleware runs outermost so 401s get CORS headers)
 app.add_middleware(CorrelationLoggingMiddleware)
-
+app.add_middleware(SupabaseJWTMiddleware)
+app.add_middleware(ObservabilityMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -152,14 +177,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(webhooks.router, prefix="/api/v1/webhooks", tags=["Webhooks"])
-app.include_router(health.router)
-app.include_router(classification.router, prefix=settings.api_v1_prefix, tags=["Classification"])
-
-app.include_router(tickets.router, prefix="/api/v1/tickets")
-app.include_router(tickets.router, prefix="/api/tickets", include_in_schema=False)
-
-app.add_middleware(ObservabilityMiddleware)
 
 @app.get("/", tags=["Root"], summary="Root Service Status")
 async def root() -> dict[str, str]:
@@ -168,6 +185,7 @@ async def root() -> dict[str, str]:
         "service": settings.app_name,
         "docs": "/docs",
     }
+
 
 @app.get("/health")
 async def health_check():
@@ -184,6 +202,7 @@ async def trigger_manual_sla_sweep():
     supabase = get_supabase_admin()
     return await run_sla_escalation_sweep(supabase)
 
+
 @app.post("/api/v1/workers/retry-sweep", tags=["Workers"])
 async def trigger_manual_retry_sweep():
     """Immediately processes due items in `webhook_dead_letters`."""
@@ -195,7 +214,12 @@ async def trigger_manual_retry_sweep():
 async def list_dead_letter_entries(status_filter: str | None = None):
     """Lists queued, recovered, and dead-lettered external dispatch records."""
     supabase = get_supabase_admin()
-    query = supabase.table("webhook_dead_letters").select("*").order("created_at", desc=True).limit(50)
+    query = (
+        supabase.table("webhook_dead_letters")
+        .select("*")
+        .order("created_at", desc=True)
+        .limit(50)
+    )
     if status_filter:
         query = query.eq("status", status_filter)
     resp = query.execute()

@@ -35,6 +35,7 @@ export interface Ticket {
   category: TicketCategory;
   priority: TicketPriority;
   status: TicketStatus;
+  requester_id?: string | null;
   team_id: string | null;
   sla_policy_id: string | null;
   requester_email: string;

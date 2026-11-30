@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -18,6 +18,7 @@ import {
   KeyRound,
   Layers,
   Loader2,
+  Lock,
   Send,
   Sparkles,
   type LucideIcon,
@@ -31,7 +32,10 @@ import {
   type CreateTicketValidatedData,
 } from '../../lib/ticketSchema';
 import { PriorityBadge } from '../../components/TicketBadges';
+import { AuthModal } from '../../components/portal/AuthModal';
+import { useAuthSession } from '../../hooks/useAuthSession';
 import { useCreateTicketMutation } from '../../hooks/useTickets';
+import { ApiError } from '../../lib/apiClient';
 import type { Ticket, TicketCategory, TicketPriority } from '../../types/database';
 
 interface CategoryOption {
@@ -95,8 +99,10 @@ const WIZARD_STEPS = [
 
 export function SubmitTicketPage() {
   const navigate = useNavigate();
+  const { user, isLoading: authLoading } = useAuthSession();
   const createTicketMutation = useCreateTicketMutation();
 
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [createdTicket, setCreatedTicket] = useState<Ticket | null>(null);
@@ -123,6 +129,13 @@ export function SubmitTicketPage() {
     },
   });
 
+  // Auto-populate work email from active Supabase Auth session
+  useEffect(() => {
+    if (user?.email) {
+      setValue('requester_email', user.email, { shouldValidate: true });
+    }
+  }, [user?.email, setValue]);
+
   const watchedCategory = watch('category') ?? 'Software';
   const watchedEmail = watch('requester_email') ?? '';
   const watchedTitle = watch('title') ?? '';
@@ -131,10 +144,17 @@ export function SubmitTicketPage() {
   const watchedUrgency = watch('urgency') ?? 'Medium';
 
   const derivedPriority = calculateTicketPriority(watchedImpact, watchedUrgency);
-  const isUrgentFlagged = watchedImpact === 'High' && watchedUrgency === 'High';
+  const isUrgentFlagged =
+    watchedUrgency === 'Critical' ||
+    (watchedImpact === 'Enterprise-Wide' && watchedUrgency === 'High');
 
   async function handleNextStep() {
     setSubmitError(null);
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
+
     if (step === 1) {
       const valid = await trigger(['category', 'requester_email']);
       if (valid) setStep(2);
@@ -149,13 +169,18 @@ export function SubmitTicketPage() {
       setValue('impact', 'Medium', { shouldValidate: true });
       setValue('urgency', 'Medium', { shouldValidate: true });
     } else {
-      setValue('impact', 'High', { shouldValidate: true });
-      setValue('urgency', 'High', { shouldValidate: true });
+      setValue('impact', 'Enterprise-Wide', { shouldValidate: true });
+      setValue('urgency', 'Critical', { shouldValidate: true });
     }
   }
 
   async function onSubmit(values: CreateTicketValidatedData) {
     setSubmitError(null);
+
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
 
     try {
       const priority = calculateTicketPriority(values.impact, values.urgency);
@@ -167,11 +192,16 @@ export function SubmitTicketPage() {
         priority,
         impact: values.impact,
         urgency: values.urgency,
-        requester_email: values.requester_email,
+        requester_email: user.email ?? values.requester_email,
       });
 
       setCreatedTicket(ticket);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setAuthModalOpen(true);
+        setSubmitError('Your session expired. Please sign in again to submit your ticket.');
+        return;
+      }
       setSubmitError(
         err instanceof Error ? err.message : 'Unable to submit support request.'
       );
@@ -276,7 +306,14 @@ export function SubmitTicketPage() {
             onClick={() => {
               setCreatedTicket(null);
               setStep(1);
-              reset();
+              reset({
+                title: '',
+                description: '',
+                category: 'Software',
+                impact: 'Medium',
+                urgency: 'Medium',
+                requester_email: user?.email ?? '',
+              });
             }}
             className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
           >
@@ -295,6 +332,27 @@ export function SubmitTicketPage() {
           Complete the guided steps below to categorize your issue and calculate your SLA priority.
         </p>
       </div>
+
+      {!authLoading && !user && (
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <div className="flex items-start gap-3">
+            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div>
+              <p className="text-sm font-semibold text-amber-900">Authentication Required</p>
+              <p className="mt-0.5 text-xs text-amber-800">
+                Sign in with your SupportFlow account so your request is linked to your user ID and protected by Row-Level Security.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAuthModalOpen(true)}
+            className="shrink-0 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+          >
+            Sign In
+          </button>
+        </div>
+      )}
 
       {/* Stepper Header */}
       <nav aria-label="Submission progress" className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
@@ -403,10 +461,19 @@ export function SubmitTicketPage() {
               <input
                 id="wizard-email"
                 type="email"
+                readOnly={Boolean(user?.email)}
                 placeholder="you@company.com"
                 {...register('requester_email')}
-                className="mt-2 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className={`mt-2 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 ${
+                  user?.email ? 'bg-slate-50 text-slate-600' : ''
+                }`}
               />
+              {user?.email && (
+                <p className="mt-1 flex items-center gap-1 text-xs text-emerald-700">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Verified session email
+                </p>
+              )}
               {errors.requester_email && (
                 <p className="mt-1 text-xs text-rose-600">{errors.requester_email.message}</p>
               )}
@@ -445,7 +512,7 @@ export function SubmitTicketPage() {
                   Detailed Description <span className="text-rose-500">*</span>
                 </label>
                 <span className="text-xs text-slate-400">
-                  {watchedDescription.length} / 5000
+                  {watchedDescription.length} / 4000
                 </span>
               </div>
 
@@ -494,7 +561,7 @@ export function SubmitTicketPage() {
                       Critical / Production Outage Flag
                     </h2>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      Enable if a core service is completely down or blocking multiple users (sets High Impact + High Urgency).
+                      Enable if a core service is completely down or blocking multiple users (sets Enterprise-Wide Impact + Critical Urgency).
                     </p>
                   </div>
                 </div>
@@ -614,7 +681,7 @@ export function SubmitTicketPage() {
           ) : (
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || authLoading}
               className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-2xs hover:bg-indigo-700 transition-colors cursor-pointer disabled:opacity-60"
             >
               {isSubmitting ? (
@@ -627,6 +694,8 @@ export function SubmitTicketPage() {
           )}
         </div>
       </form>
+
+      <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
     </div>
   );
 }

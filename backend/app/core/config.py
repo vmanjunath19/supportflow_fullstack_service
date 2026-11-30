@@ -17,6 +17,19 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:3000"]
 
+    supabase_url: str
+    supabase_anon_key: str = ""
+    supabase_service_role_key: str
+    supabase_jwt_secret: str = ""
+    supabase_jwt_audience: str = "authenticated"
+
+    database_url: str = ""
+    db_pool_min_size: int = 2
+    db_pool_max_size: int = 10
+
+    frontend_base_url: str = "http://localhost:5173"
+    webhook_secret: str
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: str | list[str]) -> list[str]:

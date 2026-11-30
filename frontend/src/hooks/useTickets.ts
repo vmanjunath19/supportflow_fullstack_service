@@ -13,23 +13,30 @@ import {
   type TicketListFilters,
   type UpdateTicketRequest,
 } from '../lib/apiClient';
+import { useAuthSession } from './useAuthSession';
 import type { Ticket } from '../types/database';
 
 export const ticketKeys = {
   all: ['tickets'] as const,
   lists: () => [...ticketKeys.all, 'list'] as const,
-  list: (filters: TicketListFilters) => [...ticketKeys.lists(), filters] as const,
+  list: (filters: TicketListFilters, userId = 'anonymous') =>
+    [...ticketKeys.lists(), userId, filters] as const,
   details: () => [...ticketKeys.all, 'detail'] as const,
-  detail: (id: string) => [...ticketKeys.details(), id] as const,
+  detail: (id: string, userId = 'anonymous') =>
+    [...ticketKeys.details(), userId, id] as const,
 };
 
 export function useTicketsQuery(
   filters: TicketListFilters = {},
   options?: Omit<UseQueryOptions<PaginatedTicketsResponse>, 'queryKey' | 'queryFn'>
 ) {
+  const { user, isLoading: authLoading } = useAuthSession();
+  const userId = user?.id ?? 'anonymous';
+
   return useQuery({
-    queryKey: ticketKeys.list(filters),
+    queryKey: ticketKeys.list(filters, userId),
     queryFn: () => ticketsApi.list(filters),
+    enabled: !authLoading && Boolean(user) && (options?.enabled ?? true),
     refetchInterval: 20_000, // Automatic 20s background polling
     ...options,
   });
@@ -39,10 +46,13 @@ export function useTicketDetailQuery(
   ticketId: string | undefined,
   options?: Omit<UseQueryOptions<TicketDetailResponse>, 'queryKey' | 'queryFn'>
 ) {
+  const { user, isLoading: authLoading } = useAuthSession();
+  const userId = user?.id ?? 'anonymous';
+
   return useQuery({
-    queryKey: ticketKeys.detail(ticketId ?? ''),
+    queryKey: ticketKeys.detail(ticketId ?? '', userId),
     queryFn: () => ticketsApi.getById(ticketId!),
-    enabled: Boolean(ticketId),
+    enabled: !authLoading && Boolean(user) && Boolean(ticketId) && (options?.enabled ?? true),
     refetchInterval: 20_000,
     ...options,
   });
@@ -50,6 +60,8 @@ export function useTicketDetailQuery(
 
 export function useCreateTicketMutation() {
   const queryClient = useQueryClient();
+  const { user } = useAuthSession();
+  const userId = user?.id ?? 'anonymous';
 
   return useMutation({
     mutationFn: (payload: CreateTicketRequest) => ticketsApi.create(payload),
@@ -60,7 +72,6 @@ export function useCreateTicketMutation() {
         queryKey: ticketKeys.lists(),
       });
 
-      // Optimistically prepend a temporary ticket into matching cached lists
       const optimisticTicket: Ticket = {
         id: `temp-${Date.now()}`,
         ticket_number: 0,
@@ -69,6 +80,7 @@ export function useCreateTicketMutation() {
         category: newTicketInput.category,
         priority: newTicketInput.priority,
         status: 'New',
+        requester_id: user?.id ?? null,
         requester_email: newTicketInput.requester_email,
         team_id: null,
         sla_policy_id: null,
@@ -93,7 +105,6 @@ export function useCreateTicketMutation() {
       return { previousLists };
     },
     onError: (_err, _newTicket, context) => {
-      // Roll back optimistic list insertion if the POST request fails
       context?.previousLists.forEach(([queryKey, snapshot]) => {
         queryClient.setQueryData(queryKey, snapshot);
       });
@@ -101,34 +112,38 @@ export function useCreateTicketMutation() {
     onSuccess: (created) => {
       const formattedId = `INC-${String(created.ticket_number).padStart(4, '0')}`;
       toast.success(`Ticket ${formattedId} created successfully`);
-      // Seed the individual ticket detail cache immediately
-      queryClient.setQueryData<TicketDetailResponse>(ticketKeys.detail(created.id), {
-        ticket: created,
-        sla: {
-          sla_due_at: created.sla_due_at,
-          is_breached: false,
-          remaining_seconds: null,
-        },
-        audit_events: [],
-      });
+      queryClient.setQueryData<TicketDetailResponse>(
+        ticketKeys.detail(created.id, userId),
+        {
+          ticket: created,
+          sla: {
+            sla_due_at: created.sla_due_at,
+            is_breached: false,
+            remaining_seconds: null,
+          },
+          audit_events: [],
+        }
+      );
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ticketKeys.lists() });
+      void queryClient.invalidateQueries({ queryKey: ticketKeys.lists() });
     },
   });
 }
 
 export function useUpdateTicketMutation(ticketId: string) {
   const queryClient = useQueryClient();
+  const { user } = useAuthSession();
+  const userId = user?.id ?? 'anonymous';
 
   return useMutation({
     mutationFn: (updates: UpdateTicketRequest) => ticketsApi.update(ticketId, updates),
     onMutate: async (updates) => {
-      await queryClient.cancelQueries({ queryKey: ticketKeys.detail(ticketId) });
+      await queryClient.cancelQueries({ queryKey: ticketKeys.detail(ticketId, userId) });
       await queryClient.cancelQueries({ queryKey: ticketKeys.lists() });
 
       const previousDetail = queryClient.getQueryData<TicketDetailResponse>(
-        ticketKeys.detail(ticketId)
+        ticketKeys.detail(ticketId, userId)
       );
       const previousLists = queryClient.getQueriesData<PaginatedTicketsResponse>({
         queryKey: ticketKeys.lists(),
@@ -136,9 +151,8 @@ export function useUpdateTicketMutation(ticketId: string) {
 
       const nowIso = new Date().toISOString();
 
-      // Optimistically patch the detail cache
       queryClient.setQueryData<TicketDetailResponse>(
-        ticketKeys.detail(ticketId),
+        ticketKeys.detail(ticketId, userId),
         (old) => {
           if (!old) return old;
           return {
@@ -152,7 +166,6 @@ export function useUpdateTicketMutation(ticketId: string) {
         }
       );
 
-      // Optimistically patch matching rows across all list caches
       queryClient.setQueriesData<PaginatedTicketsResponse>(
         { queryKey: ticketKeys.lists() },
         (old) => {
@@ -170,7 +183,10 @@ export function useUpdateTicketMutation(ticketId: string) {
     },
     onError: (_err, _updates, context) => {
       if (context?.previousDetail) {
-        queryClient.setQueryData(ticketKeys.detail(ticketId), context.previousDetail);
+        queryClient.setQueryData(
+          ticketKeys.detail(ticketId, userId),
+          context.previousDetail
+        );
       }
       context?.previousLists.forEach(([queryKey, snapshot]) => {
         queryClient.setQueryData(queryKey, snapshot);
@@ -182,8 +198,8 @@ export function useUpdateTicketMutation(ticketId: string) {
       );
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ticketKeys.detail(ticketId) });
-      queryClient.invalidateQueries({ queryKey: ticketKeys.lists() });
+      void queryClient.invalidateQueries({ queryKey: ticketKeys.detail(ticketId, userId) });
+      void queryClient.invalidateQueries({ queryKey: ticketKeys.lists() });
     },
   });
 }
