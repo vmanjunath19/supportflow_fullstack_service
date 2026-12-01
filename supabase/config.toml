@@ -12,8 +12,8 @@ enable_signup = true
 double_confirm_changes = true
 enable_confirmations = false
 
-[auth.external.github]
+[auth.external.google]
 enabled = true
-client_id = "env(509558354075-3936036cus1p42hnu0njk5o0fjorhtn8.apps.googleusercontent.com)"
-secret = "env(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)"
+client_id = "env(GOOGLE_OAUTH_CLIENT_ID)"
+secret = "env(GOOGLE_OAUTH_CLIENT_SECRET)"
 redirect_uri = "http://127.0.0.1:54321/auth/v1/callback"

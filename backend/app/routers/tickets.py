@@ -145,6 +145,12 @@ async def create_ticket(
         ) from exc
     except RepositoryConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Unhandled error in create_ticket")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"{type(exc).__name__}: {exc}",
+        ) from exc
 
 
 @router.get("/{ticket_id}", response_model=TicketDetailResponse)

@@ -1,14 +1,23 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Home,
   LayoutDashboard,
   LifeBuoy,
+  LogIn,
+  LogOut,
   Menu,
   PlusCircle,
   Search,
+  UserPlus,
   X,
 } from 'lucide-react';
+import { toast } from 'sonner';
+import { useAuthSession } from '../../hooks/useAuthSession';
+import { getUserRole } from '../../lib/rbac';
+import { supabase } from '../../lib/supabase';
+import { AuthModal } from './AuthModal';
 import { Breadcrumbs } from './Breadcrumbs';
 
 const navItems = [
@@ -19,7 +28,15 @@ const navItems = [
 
 export function PortalLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user, isLoading } = useAuthSession();
+
+  const role = getUserRole(user);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -35,6 +52,20 @@ export function PortalLayout() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mobileMenuOpen]);
+
+  function openAuth(mode: 'signin' | 'signup') {
+    setAuthMode(mode);
+    setAuthModalOpen(true);
+    setMobileMenuOpen(false);
+  }
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    queryClient.clear();
+    setMobileMenuOpen(false);
+    toast.success('Signed out');
+    navigate('/');
+  }
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
@@ -75,7 +106,9 @@ export function PortalLayout() {
                 <span>{label}</span>
               </NavLink>
             ))}
+
             <div className="mx-2 h-5 w-px bg-slate-200" aria-hidden="true" />
+
             <Link
               to="/workspace"
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
@@ -83,6 +116,50 @@ export function PortalLayout() {
               <LayoutDashboard className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
               <span>Agent Workspace</span>
             </Link>
+
+            <div className="mx-2 h-5 w-px bg-slate-200" aria-hidden="true" />
+
+            {/* Desktop Login / Sign Up / Logout Controls */}
+            {!isLoading &&
+              (user ? (
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs">
+                    <span className="font-medium text-slate-700 truncate max-w-[150px]">
+                      {user.email}
+                    </span>
+                    <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                      {role}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    <LogOut className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openAuth('signin')}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Sign In</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openAuth('signup')}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-indigo-700 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Sign Up</span>
+                  </button>
+                </div>
+              ))}
           </nav>
 
           {/* Mobile Hamburger Button */}
@@ -115,7 +192,9 @@ export function PortalLayout() {
                 <span>{label}</span>
               </NavLink>
             ))}
+
             <div className="my-2 border-t border-slate-100" />
+
             <Link
               to="/workspace"
               className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
@@ -123,6 +202,48 @@ export function PortalLayout() {
               <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Switch to Agent Workspace</span>
             </Link>
+
+            <div className="my-2 border-t border-slate-100" />
+
+            {/* Mobile Auth Controls */}
+            {!isLoading &&
+              (user ? (
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
+                    <span className="font-medium text-slate-700 truncate">{user.email}</span>
+                    <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-indigo-700">
+                      {role}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openAuth('signin')}
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <LogIn className="h-4 w-4" aria-hidden="true" />
+                    <span>Sign In</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openAuth('signup')}
+                    className="flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+                  >
+                    <UserPlus className="h-4 w-4" aria-hidden="true" />
+                    <span>Sign Up</span>
+                  </button>
+                </div>
+              ))}
           </nav>
         )}
       </header>
@@ -144,6 +265,12 @@ export function PortalLayout() {
           <span>Need urgent help? Priority SLAs start at 1 hour.</span>
         </div>
       </footer>
+
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        initialMode={authMode}
+      />
     </div>
   );
 }

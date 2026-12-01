@@ -9,9 +9,9 @@ import type { CreateTicketValidatedData } from './ticketSchema';
 import { supabase } from './supabase';
 
 const FRONTEND_TO_BACKEND_CATEGORY: Record<TicketCategory, string> = {
-  Software: 'Software & Apps',
-  Network: 'Network & VPN',
-  Hardware: 'Hardware & Devices',
+  Software: 'Software',
+  Network: 'Network',
+  Hardware: 'Hardware',
   'Access & IAM': 'Access & IAM',
   'Database & Cloud': 'Database & Cloud',
   Other: 'Other',

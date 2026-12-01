@@ -14,12 +14,17 @@ class TicketStatus(str, Enum):
     CLOSED = "Closed"
     BLOCKED = "Blocked"
 
+_CATEGORY_NORMALIZATION = {
+    "Software & Apps": "Software",
+    "Network & VPN": "Network",
+    "Hardware & Devices": "Hardware",
+}
 
 class TicketCategory(str, Enum):
-    SOFTWARE_AND_APPS = "Software & Apps"
+    SOFTWARE_AND_APPS = "Software"
     ACCESS_AND_IAM = "Access & IAM"
-    NETWORK_AND_VPN = "Network & VPN"
-    HARDWARE_AND_DEVICES = "Hardware & Devices"
+    NETWORK_AND_VPN = "Network"
+    HARDWARE_AND_DEVICES = "Hardware"
     DATABASE_AND_CLOUD = "Database & Cloud"
     OTHER = "Other"
 
@@ -51,6 +56,13 @@ class CreateTicketRequest(BaseModel):
     impact: str | None = None
     urgency: str | None = None
     requester_email: EmailStr
+
+    @field_validator("category", mode="before")
+    @classmethod
+    def normalize_category(cls, v: str) -> str:
+        if isinstance(v, str):
+            return _CATEGORY_NORMALIZATION.get(v.strip(), v.strip())
+        return v
 
 
 class UpdateTicketRequest(BaseModel):

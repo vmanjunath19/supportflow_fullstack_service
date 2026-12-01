@@ -175,6 +175,12 @@ export function SubmitTicketPage() {
   }
 
   async function onSubmit(values: CreateTicketValidatedData) {
+    // Guard: never allow ticket creation unless the user is explicitly on Step 3
+    if (step !== 3) {
+      await handleNextStep();
+      return;
+    }
+
     setSubmitError(null);
 
     if (!user) {
@@ -393,6 +399,16 @@ export function SubmitTicketPage() {
       {/* Wizard Form */}
       <form
         onSubmit={handleSubmit(onSubmit)}
+        onKeyDown={(e) => {
+          if (
+            e.key === 'Enter' &&
+            step < 3 &&
+            (e.target as HTMLElement).tagName !== 'TEXTAREA'
+          ) {
+            e.preventDefault();
+            void handleNextStep();
+          }
+        }}
         noValidate
         className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 space-y-6"
       >
@@ -657,6 +673,7 @@ export function SubmitTicketPage() {
         <div className="flex items-center justify-between border-t border-slate-100 pt-5">
           {step > 1 ? (
             <button
+              key="step-back-btn"
               type="button"
               disabled={isSubmitting}
               onClick={() => setStep((prev) => (prev === 3 ? 2 : 1))}
@@ -671,6 +688,7 @@ export function SubmitTicketPage() {
 
           {step < 3 ? (
             <button
+              key="step-continue-btn"
               type="button"
               onClick={handleNextStep}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-2xs hover:bg-indigo-700 transition-colors cursor-pointer"
@@ -680,6 +698,7 @@ export function SubmitTicketPage() {
             </button>
           ) : (
             <button
+              key="step-submit-btn"
               type="submit"
               disabled={isSubmitting || authLoading}
               className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-2xs hover:bg-indigo-700 transition-colors cursor-pointer disabled:opacity-60"
