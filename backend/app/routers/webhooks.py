@@ -214,7 +214,9 @@ async def handle_ticket_created_webhook(
         )
         target_team_id = triage_team_row["id"] if triage_team_row else None
         target_team_name = (
-            FALLBACK_TRIAGE_TEAM if triage_team_row else FALLBACK_TRIAGE_TEAM
+            triage_team_row.get("name", FALLBACK_TRIAGE_TEAM)
+            if triage_team_row
+            else FALLBACK_TRIAGE_TEAM
         )
         target_escalation_email = (
             triage_team_row["escalation_email"] if triage_team_row else None
