@@ -1,8 +1,9 @@
 import asyncio
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
 import logging
-from typing import Any, Callable
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 logger = logging.getLogger("supportflow.triage")
 
@@ -43,7 +44,7 @@ async def evaluate_triage_with_fallback(
       - Team:     'Triage Queue'
       - SLA:      2h response / 24h resolution (standard Medium SLA)
     """
-    eval_time = now or datetime.now(timezone.utc)
+    eval_time = now or datetime.now(UTC)
 
     try:
         raw_result = await asyncio.wait_for(
@@ -70,7 +71,7 @@ async def evaluate_triage_with_fallback(
             fallback_applied=False,
             fallback_reason=None,
         )
-    except asyncio.TimeoutError:
+    except TimeoutError:
         reason = f"classifier_timeout_after_{timeout_seconds}s"
         logger.warning(
             "triage_classifier_timeout_fallback",

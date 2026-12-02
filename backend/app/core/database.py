@@ -1,9 +1,11 @@
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
+
 from app.core.auth import AuthenticatedUser
 from app.core.config import get_settings
 
@@ -69,16 +71,15 @@ async def authenticated_connection(
         }
     )
 
-    async with pool.connection() as conn:
-        async with conn.transaction():
-            await conn.execute("SET LOCAL ROLE authenticated;")
-            await conn.execute(
-                "SELECT set_config('request.jwt.claims', %s, true), "
-                "set_config('request.jwt.claim.sub', %s, true), "
-                "set_config('request.jwt.claim.role', %s, true);",
-                (claims_json, user.id, user.role),
-            )
-            yield conn
+    async with pool.connection() as conn, conn.transaction():
+        await conn.execute("SET LOCAL ROLE authenticated;")
+        await conn.execute(
+            "SELECT set_config('request.jwt.claims', %s, true), "
+            "set_config('request.jwt.claim.sub', %s, true), "
+            "set_config('request.jwt.claim.role', %s, true);",
+            (claims_json, user.id, user.role),
+        )
+        yield conn
 
 
 @asynccontextmanager
@@ -88,6 +89,5 @@ async def system_connection() -> AsyncIterator[AsyncConnection]:
     background SLA breach and webhook retry workers.
     """
     pool = get_db_pool()
-    async with pool.connection() as conn:
-        async with conn.transaction():
-            yield conn
+    async with pool.connection() as conn, conn.transaction():
+        yield conn

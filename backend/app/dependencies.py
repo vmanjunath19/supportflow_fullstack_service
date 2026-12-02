@@ -1,8 +1,12 @@
 from fastapi import Depends
 from supabase import Client
+
 from app.core.auth import AuthenticatedUser, get_current_user
 from app.core.config import get_settings
-from app.core.supabase_user_client import get_rls_supabase_client, get_service_role_client
+from app.core.supabase_user_client import (
+    get_rls_supabase_client,
+    get_service_role_client,
+)
 from app.repositories.postgres import PostgresAuthenticatedTicketRepository
 from app.repositories.supabase import SupabaseTicketRepository
 

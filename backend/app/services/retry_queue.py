@@ -1,7 +1,8 @@
 import logging
 import os
-from datetime import datetime, timedelta, timezone
-from typing import Any, Awaitable, Callable, Optional
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 import httpx
@@ -33,27 +34,27 @@ def compute_exponential_backoff_seconds(
       attempt 5 -> 480s (capped at max_backoff_seconds)
     """
     exponent = max(0, attempt_count - 1)
-    delay = base_seconds * (2 ** exponent)
+    delay = base_seconds * (2**exponent)
     return min(delay, max_backoff_seconds)
 
 
 def enqueue_failed_dispatch(
     supabase: Any,
     *,
-    ticket_id: Optional[UUID | str],
+    ticket_id: UUID | str | None,
     channel: str,
     payload: dict[str, Any],
     error_message: str,
-    endpoint_url: Optional[str] = None,
+    endpoint_url: str | None = None,
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
     base_backoff_seconds: int = DEFAULT_BASE_BACKOFF_SECONDS,
-    now: Optional[datetime] = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """
     Records a failed external dispatch in `public.webhook_dead_letters` with
     exponential backoff scheduling and logs an immutable audit event.
     """
-    current_time = now or datetime.now(timezone.utc)
+    current_time = now or datetime.now(UTC)
     backoff_seconds = compute_exponential_backoff_seconds(
         attempt_count=1,
         base_seconds=base_backoff_seconds,
@@ -109,14 +110,16 @@ def enqueue_failed_dispatch(
 
 async def _default_channel_executor(
     channel: str,
-    endpoint_url: Optional[str],
+    endpoint_url: str | None,
     payload: dict[str, Any],
 ) -> None:
     """Re-executes a queued external call by channel type."""
     if channel in {"slack", "outbound_webhook"}:
         target = (endpoint_url or os.getenv("SLACK_WEBHOOK_URL", "")).strip()
         if not target:
-            raise RuntimeError(f"No endpoint URL configured for retry channel '{channel}'")
+            raise RuntimeError(
+                f"No endpoint URL configured for retry channel '{channel}'"
+            )
         async with httpx.AsyncClient(timeout=5.0) as client:
             resp = await client.post(target, json=payload)
             resp.raise_for_status()
@@ -138,8 +141,9 @@ async def _default_channel_executor(
 async def process_retry_queue(
     supabase: Any,
     *,
-    executor: Optional[Callable[[str, Optional[str], dict[str, Any]], Awaitable[None]]] = None,
-    now: Optional[datetime] = None,
+    executor: Callable[[str, str | None, dict[str, Any]], Awaitable[None]]
+    | None = None,
+    now: datetime | None = None,
     base_backoff_seconds: int = DEFAULT_BASE_BACKOFF_SECONDS,
     batch_limit: int = 25,
 ) -> dict[str, Any]:
@@ -148,7 +152,7 @@ async def process_retry_queue(
     exponential backoff, marks successes `resolved`, and moves exhausted entries
     to `dead_lettered`.
     """
-    current_time = now or datetime.now(timezone.utc)
+    current_time = now or datetime.now(UTC)
     now_iso = current_time.isoformat()
     run_executor = executor or _default_channel_executor
 
@@ -206,7 +210,9 @@ async def process_retry_queue(
                 )
 
             resolved_count += 1
-            details.append({"dlq_id": dlq_id, "outcome": "resolved", "attempt": next_attempt})
+            details.append(
+                {"dlq_id": dlq_id, "outcome": "resolved", "attempt": next_attempt}
+            )
 
         except Exception as exc:
             err_str = str(exc)[:1000]
@@ -239,14 +245,20 @@ async def process_retry_queue(
 
                 dead_lettered_count += 1
                 details.append(
-                    {"dlq_id": dlq_id, "outcome": "dead_lettered", "attempt": next_attempt}
+                    {
+                        "dlq_id": dlq_id,
+                        "outcome": "dead_lettered",
+                        "attempt": next_attempt,
+                    }
                 )
             else:
                 backoff_secs = compute_exponential_backoff_seconds(
                     attempt_count=next_attempt,
                     base_seconds=base_backoff_seconds,
                 )
-                next_retry_at = (current_time + timedelta(seconds=backoff_secs)).isoformat()
+                next_retry_at = (
+                    current_time + timedelta(seconds=backoff_secs)
+                ).isoformat()
 
                 supabase.table("webhook_dead_letters").update(
                     {

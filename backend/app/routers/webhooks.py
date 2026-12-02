@@ -1,42 +1,35 @@
+import asyncio
 import hmac
 import os
-from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
-import asyncio
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, status
 from pydantic import BaseModel
 from supabase import Client, create_client
-from app.services.classification import classify_incident
 
-from app.services.notifications import (
-    build_notification_payload,
-    dispatch_routing_notifications,
-)
 from app.services.audit import (
     AutomatedActor,
     AutomatedEventType,
     record_audit_event,
 )
-
+from app.services.classification import classify_incident
+from app.services.notifications import (
+    build_notification_payload,
+    dispatch_routing_notifications,
+)
+from app.services.routing import evaluate_routing_rule
 from app.services.state_machine import (
     IllegalStateTransitionError,
     validate_ticket_transition,
 )
 
-from app.schemas.classification import (
-    ImpactLevel,
-    TicketCategory,
-    TicketPriority,
-    UrgencyLevel,
-)
-
-from app.services.routing import evaluate_routing_rule
-
 router = APIRouter(tags=["Webhooks"])
 
-WEBHOOK_SECRET = os.getenv("TICKET_CREATED_WEBHOOK_SECRET", "sf_whsec_change_me_in_production")
+WEBHOOK_SECRET = os.getenv(
+    "TICKET_CREATED_WEBHOOK_SECRET", "sf_whsec_change_me_in_production"
+)
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 
@@ -62,8 +55,8 @@ class TicketRecordPayload(BaseModel):
     priority: str
     status: str
     requester_email: str
-    team_id: Optional[UUID] = None
-    sla_due_at: Optional[datetime] = None
+    team_id: UUID | None = None
+    sla_due_at: datetime | None = None
     created_at: datetime
 
 
@@ -75,24 +68,29 @@ class TicketCreatedWebhookPayload(BaseModel):
 
 
 class TestNotificationRequest(BaseModel):
-    ticket_id: Optional[UUID] = None
+    ticket_id: UUID | None = None
     ticket_number: int = 1099
     priority: str = "Urgent"
     category: str = "Network"
     summary: str = "Core VPN gateway packet loss in Edinburgh office"
-    description: str = "Intermittent packet loss exceeding 18% across primary IPsec tunnel."
+    description: str = (
+        "Intermittent packet loss exceeding 18% across primary IPsec tunnel."
+    )
     assigned_team: str = "Network Operations"
     escalation_email: str = "netops-oncall@supportflow.local"
     requester_email: str = "alex.mercer@company.com"
 
+
 class TicketTransitionRequest(BaseModel):
     target_status: str
     actor: str = "agent:workspace_ui"
-    resolution_notes: Optional[str] = None
+    resolution_notes: str | None = None
+
 
 CLASSIFIER_TIMEOUT_SECONDS = float(os.getenv("CLASSIFIER_TIMEOUT_SECONDS", "3.0"))
 FALLBACK_TRIAGE_PRIORITY = "Medium"
 FALLBACK_TRIAGE_TEAM = "Triage Queue"
+
 
 @router.post("/ticket-created", status_code=status.HTTP_200_OK)
 async def handle_ticket_created_webhook(
@@ -162,7 +160,7 @@ async def handle_ticket_created_webhook(
     # 4. Run incident classification with bounded timeout & outage fallback
     triage_fallback_applied = False
     triage_fallback_reason: str | None = None
-    now_utc = datetime.now(timezone.utc)
+    now_utc = datetime.now(UTC)
 
     try:
         classification = await asyncio.wait_for(
@@ -183,9 +181,11 @@ async def handle_ticket_created_webhook(
         classified_rules = list(classification.matched_rules)
         classified_escalated = classification.escalated
         computed_sla_due_at = classification.sla_due_at
-    except asyncio.TimeoutError:
+    except TimeoutError:
         triage_fallback_applied = True
-        triage_fallback_reason = f"classifier_timeout_after_{CLASSIFIER_TIMEOUT_SECONDS}s"
+        triage_fallback_reason = (
+            f"classifier_timeout_after_{CLASSIFIER_TIMEOUT_SECONDS}s"
+        )
         effective_category = raw_category or "Other"
         effective_priority = FALLBACK_TRIAGE_PRIORITY
         classified_team_name = FALLBACK_TRIAGE_TEAM
@@ -388,6 +388,7 @@ async def handle_ticket_created_webhook(
         "workspace_link": notification_payload.workspace_link,
     }
 
+
 @router.post("/test-notification", status_code=status.HTTP_200_OK)
 async def trigger_test_notification(
     req: TestNotificationRequest,
@@ -413,13 +414,16 @@ async def trigger_test_notification(
         "delivery": dispatch_result,
     }
 
+
 @router.get("/tickets/{ticket_id}/audit-events", status_code=status.HTTP_200_OK)
 async def get_ticket_audit_events(ticket_id: UUID) -> dict[str, Any]:
     """Returns the chronological, append-only audit history for a ticket."""
     supabase = get_supabase_admin()
     resp = (
         supabase.table("ticket_events")
-        .select("id, ticket_id, actor, event_type, previous_state, new_state, metadata, created_at")
+        .select(
+            "id, ticket_id, actor, event_type, previous_state, new_state, metadata, created_at"
+        )
         .eq("ticket_id", str(ticket_id))
         .order("created_at", desc=False)
         .execute()
@@ -477,7 +481,7 @@ async def transition_ticket_status(
             "current_status": current_status,
         }
 
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
     update_fields: dict[str, Any] = {
         "status": req.target_status,
         "updated_at": now_iso,

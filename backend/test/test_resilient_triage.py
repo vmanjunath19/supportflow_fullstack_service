@@ -14,7 +14,9 @@ def _build_mock_supabase(active_teams: list[dict]) -> MagicMock:
     def table_side_effect(table_name: str):
         tbl = MagicMock()
         if table_name == "support_teams":
-            tbl.select.return_value.eq.return_value.execute.return_value.data = active_teams
+            tbl.select.return_value.eq.return_value.execute.return_value.data = (
+                active_teams
+            )
         else:
             tbl.update.return_value.eq.return_value.execute.return_value.data = [{}]
             tbl.insert.return_value.execute.return_value.data = [{}]

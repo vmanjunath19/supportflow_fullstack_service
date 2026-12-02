@@ -1,10 +1,8 @@
-from typing import FrozenSet
-
-VALID_STATUSES: FrozenSet[str] = frozenset(
+VALID_STATUSES: frozenset[str] = frozenset(
     {"New", "Triaged", "In Progress", "Resolved", "Closed"}
 )
 
-ALLOWED_TRANSITIONS: dict[str, FrozenSet[str]] = {
+ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
     "New": frozenset({"Triaged", "Closed"}),
     "Triaged": frozenset({"In Progress", "Resolved", "Closed"}),
     "In Progress": frozenset({"Triaged", "Resolved", "Closed"}),
@@ -16,7 +14,9 @@ ALLOWED_TRANSITIONS: dict[str, FrozenSet[str]] = {
 class IllegalStateTransitionError(ValueError):
     """Raised when a ticket status transition violates the lifecycle state machine."""
 
-    def __init__(self, current_status: str, target_status: str, allowed: FrozenSet[str]):
+    def __init__(
+        self, current_status: str, target_status: str, allowed: frozenset[str]
+    ):
         self.current_status = current_status
         self.target_status = target_status
         self.allowed_transitions = sorted(allowed)

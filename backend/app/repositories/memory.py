@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from app.repositories.exceptions import IllegalTransitionError, TicketNotFoundError
@@ -13,9 +13,21 @@ from app.schemas.tickets import (
 )
 
 ALLOWED_TRANSITIONS: dict[TicketStatus, set[TicketStatus]] = {
-    TicketStatus.NEW: {TicketStatus.TRIAGED, TicketStatus.IN_PROGRESS, TicketStatus.CLOSED},
-    TicketStatus.TRIAGED: {TicketStatus.IN_PROGRESS, TicketStatus.BLOCKED, TicketStatus.CLOSED},
-    TicketStatus.IN_PROGRESS: {TicketStatus.BLOCKED, TicketStatus.RESOLVED, TicketStatus.TRIAGED},
+    TicketStatus.NEW: {
+        TicketStatus.TRIAGED,
+        TicketStatus.IN_PROGRESS,
+        TicketStatus.CLOSED,
+    },
+    TicketStatus.TRIAGED: {
+        TicketStatus.IN_PROGRESS,
+        TicketStatus.BLOCKED,
+        TicketStatus.CLOSED,
+    },
+    TicketStatus.IN_PROGRESS: {
+        TicketStatus.BLOCKED,
+        TicketStatus.RESOLVED,
+        TicketStatus.TRIAGED,
+    },
     TicketStatus.BLOCKED: {TicketStatus.IN_PROGRESS, TicketStatus.CLOSED},
     TicketStatus.RESOLVED: {TicketStatus.CLOSED, TicketStatus.IN_PROGRESS},
     TicketStatus.CLOSED: set(),
@@ -36,7 +48,7 @@ class InMemoryTicketRepository:
         self._counter = 1000
 
     def create_with_audit(self, payload: TicketCreate) -> Ticket:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         self._counter += 1
         ticket_id = uuid4()
 
@@ -88,14 +100,22 @@ class InMemoryTicketRepository:
         if filters.team_id is not None:
             items = [t for t in items if t.team_id == filters.team_id]
         if filters.requester_email is not None:
-            items = [t for t in items if str(t.requester_email) == str(filters.requester_email)]
+            items = [
+                t
+                for t in items
+                if str(t.requester_email) == str(filters.requester_email)
+            ]
         if filters.created_from is not None:
             items = [t for t in items if t.created_at >= filters.created_from]
         if filters.created_to is not None:
             items = [t for t in items if t.created_at <= filters.created_to]
         if filters.search:
             term = filters.search.lower()
-            items = [t for t in items if term in t.title.lower() or term in t.description.lower()]
+            items = [
+                t
+                for t in items
+                if term in t.title.lower() or term in t.description.lower()
+            ]
 
         items.sort(key=lambda t: t.created_at, reverse=(filters.sort_order == "desc"))
         total = len(items)
@@ -124,16 +144,30 @@ class InMemoryTicketRepository:
                 )
 
         new_team_id = None if clear_team else (payload.team_id or existing.team_id)
-        new_notes = payload.resolution_notes if payload.resolution_notes is not None else existing.resolution_notes
+        new_notes = (
+            payload.resolution_notes
+            if payload.resolution_notes is not None
+            else existing.resolution_notes
+        )
 
-        if target_status == TicketStatus.RESOLVED and not (new_notes and new_notes.strip()):
-            raise IllegalTransitionError("resolution_notes are required when resolving a ticket")
+        if target_status == TicketStatus.RESOLVED and not (
+            new_notes and new_notes.strip()
+        ):
+            raise IllegalTransitionError(
+                "resolution_notes are required when resolving a ticket"
+            )
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         resolved_at = existing.resolved_at
-        if target_status == TicketStatus.RESOLVED and existing.status != TicketStatus.RESOLVED:
+        if (
+            target_status == TicketStatus.RESOLVED
+            and existing.status != TicketStatus.RESOLVED
+        ):
             resolved_at = now
-        elif target_status == TicketStatus.IN_PROGRESS and existing.status == TicketStatus.RESOLVED:
+        elif (
+            target_status == TicketStatus.IN_PROGRESS
+            and existing.status == TicketStatus.RESOLVED
+        ):
             resolved_at = None
 
         updated = existing.model_copy(
@@ -150,7 +184,11 @@ class InMemoryTicketRepository:
         event_type = (
             "status_changed"
             if target_status != existing.status
-            else ("team_assigned" if clear_team or payload.team_id != existing.team_id else "ticket_updated")
+            else (
+                "team_assigned"
+                if clear_team or payload.team_id != existing.team_id
+                else "ticket_updated"
+            )
         )
         self._events[ticket_id].append(
             TicketAuditEvent(
@@ -161,7 +199,8 @@ class InMemoryTicketRepository:
                 previous_state=existing.status.value,
                 new_state=target_status.value,
                 metadata={"source": "memory"},
-                idempotency_key=idempotency_key or f"{event_type}:{ticket_id}:{now.timestamp()}",
+                idempotency_key=idempotency_key
+                or f"{event_type}:{ticket_id}:{now.timestamp()}",
                 created_at=now,
             )
         )

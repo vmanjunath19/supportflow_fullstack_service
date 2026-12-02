@@ -44,9 +44,8 @@ scheduler = AsyncIOScheduler()
 
 class ObservabilityMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        correlation_id = (
-            request.headers.get("X-Correlation-ID", "").strip()
-            or str(uuid.uuid4())
+        correlation_id = request.headers.get("X-Correlation-ID", "").strip() or str(
+            uuid.uuid4()
         )
         token = correlation_id_var.set(correlation_id)
         start = time.perf_counter()
@@ -161,7 +160,9 @@ app = FastAPI(
 app.include_router(auth.router)
 app.include_router(webhooks.router, prefix="/api/v1/webhooks", tags=["Webhooks"])
 app.include_router(health.router)
-app.include_router(classification.router, prefix=settings.api_v1_prefix, tags=["Classification"])
+app.include_router(
+    classification.router, prefix=settings.api_v1_prefix, tags=["Classification"]
+)
 app.include_router(tickets.router, prefix="/api/v1/tickets")
 app.include_router(tickets.router, prefix="/api/tickets", include_in_schema=False)
 

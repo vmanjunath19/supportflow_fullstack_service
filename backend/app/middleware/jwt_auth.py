@@ -1,7 +1,9 @@
 from contextvars import ContextVar
+
 from fastapi import HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
+
 from app.core.auth import AuthenticatedUser, decode_supabase_jwt
 
 current_user_var: ContextVar[AuthenticatedUser | None] = ContextVar(
@@ -74,7 +76,9 @@ class SupabaseJWTMiddleware(BaseHTTPMiddleware):
 
         sub = claims.get("sub")
         if not sub:
-            return _unauthorized_response("Token payload missing subject ('sub') claim.")
+            return _unauthorized_response(
+                "Token payload missing subject ('sub') claim."
+            )
 
         user = AuthenticatedUser(
             id=sub,

@@ -1,9 +1,11 @@
 from typing import Any
+
 import jwt
-from jwt import PyJWKClient
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jwt import PyJWKClient
 from pydantic import BaseModel
+
 from app.core.config import get_settings
 
 bearer_scheme = HTTPBearer(auto_error=False)

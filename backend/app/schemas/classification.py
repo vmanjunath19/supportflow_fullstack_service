@@ -1,6 +1,5 @@
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -43,7 +42,7 @@ class TicketClassificationRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    ticket_id: Optional[UUID] = Field(
+    ticket_id: UUID | None = Field(
         default=None,
         description="Optional UUID of an existing ticket being evaluated.",
     )
@@ -69,15 +68,15 @@ class TicketClassificationRequest(BaseModel):
         default=TicketPriority.MEDIUM,
         description="Baseline priority requested at submission.",
     )
-    impact: Optional[ImpactLevel] = Field(
+    impact: ImpactLevel | None = Field(
         default=None,
         description="Optional business blast-radius dimension (High, Medium, Low).",
     )
-    urgency: Optional[UrgencyLevel] = Field(
+    urgency: UrgencyLevel | None = Field(
         default=None,
         description="Optional time-sensitivity dimension (High, Medium, Low).",
     )
-    requester_email: Optional[EmailStr] = Field(
+    requester_email: EmailStr | None = Field(
         default=None,
         description="Optional validated email address of the ticket submitter.",
     )
@@ -106,7 +105,7 @@ class TicketClassificationResponse(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    ticket_id: Optional[UUID] = None
+    ticket_id: UUID | None = None
     requested_category: TicketCategory
     effective_category: TicketCategory
     requested_priority: TicketPriority

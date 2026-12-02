@@ -1,7 +1,9 @@
 from urllib.parse import urlencode
+
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, EmailStr, Field
+
 from app.core.auth import AuthenticatedUser, get_current_user
 from app.core.config import get_settings
 
@@ -39,7 +41,9 @@ def _supabase_auth_config() -> tuple[str, dict[str, str]]:
     }
 
 
-@router.post("/signup", response_model=TokenSessionResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/signup", response_model=TokenSessionResponse, status_code=status.HTTP_201_CREATED
+)
 async def sign_up(payload: AuthCredentialsRequest):
     base_url, headers = _supabase_auth_config()
     async with httpx.AsyncClient(timeout=15.0) as client:
@@ -52,7 +56,9 @@ async def sign_up(payload: AuthCredentialsRequest):
     if res.status_code >= 400:
         raise HTTPException(
             status_code=res.status_code,
-            detail=data.get("msg") or data.get("error_description") or "Sign-up failed.",
+            detail=data.get("msg")
+            or data.get("error_description")
+            or "Sign-up failed.",
         )
     if not data.get("access_token"):
         raise HTTPException(
@@ -81,7 +87,9 @@ async def sign_in(payload: AuthCredentialsRequest):
     if res.status_code >= 400:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=data.get("error_description") or data.get("msg") or "Invalid email or password.",
+            detail=data.get("error_description")
+            or data.get("msg")
+            or "Invalid email or password.",
         )
     return TokenSessionResponse(
         access_token=data["access_token"],
@@ -133,5 +141,7 @@ def get_oauth_authorize_url(
 
 
 @router.get("/me", response_model=AuthenticatedUser)
-def read_authenticated_profile(current_user: AuthenticatedUser = Depends(get_current_user)):
+def read_authenticated_profile(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
     return current_user

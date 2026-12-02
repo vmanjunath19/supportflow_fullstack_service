@@ -1,8 +1,8 @@
-from contextvars import ContextVar
-from datetime import datetime, timezone
 import json
 import logging
 import re
+from contextvars import ContextVar
+from datetime import UTC, datetime
 from typing import Any
 
 # Thread/async-safe request correlation ID context
@@ -42,8 +42,7 @@ def mask_sensitive_data(value: Any, *, key_hint: str | None = None) -> Any:
 
     if isinstance(value, dict):
         return {
-            str(k): mask_sensitive_data(v, key_hint=str(k))
-            for k, v in value.items()
+            str(k): mask_sensitive_data(v, key_hint=str(k)) for k, v in value.items()
         }
 
     if isinstance(value, (list, tuple)):
@@ -90,10 +89,11 @@ class StructuredJSONFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         log_entry: dict[str, Any] = {
-            "timestamp": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(),
+            "timestamp": datetime.fromtimestamp(record.created, tz=UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
-            "correlation_id": getattr(record, "correlation_id", None) or correlation_id_ctx.get(),
+            "correlation_id": getattr(record, "correlation_id", None)
+            or correlation_id_ctx.get(),
             "message": mask_sensitive_data(record.getMessage()),
         }
 
@@ -103,7 +103,9 @@ class StructuredJSONFormatter(logging.Formatter):
                 log_entry[key] = mask_sensitive_data(val, key_hint=key)
 
         if record.exc_info:
-            log_entry["exception"] = mask_sensitive_data(self.formatException(record.exc_info))
+            log_entry["exception"] = mask_sensitive_data(
+                self.formatException(record.exc_info)
+            )
 
         return json.dumps(log_entry, default=str)
 

@@ -1,6 +1,8 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
+
 from supabase import Client
+
 from app.core.supabase_user_client import get_service_role_client
 
 PRIORITY_SLA_HOURS: dict[str, int] = {
@@ -9,6 +11,7 @@ PRIORITY_SLA_HOURS: dict[str, int] = {
     "Medium": 24,
     "Low": 72,
 }
+
 
 class SupabaseTicketRepository:
     def __init__(self, client: Client | None = None) -> None:
@@ -34,7 +37,9 @@ class SupabaseTicketRepository:
             query = query.eq("status", status)
 
         res = query.execute()
-        return (res.data or []), (res.count if res.count is not None else len(res.data or []))
+        return (res.data or []), (
+            res.count if res.count is not None else len(res.data or [])
+        )
 
     def get_ticket_by_id(self, ticket_id: str) -> dict[str, Any] | None:
         res = (
@@ -68,7 +73,7 @@ class SupabaseTicketRepository:
         actor: str,
     ) -> dict[str, Any]:
         sla_hours = PRIORITY_SLA_HOURS.get(priority, 24)
-        sla_due_at = (datetime.now(timezone.utc) + timedelta(hours=sla_hours)).isoformat()
+        sla_due_at = (datetime.now(UTC) + timedelta(hours=sla_hours)).isoformat()
 
         insert_payload = {
             "title": title,
@@ -109,9 +114,11 @@ class SupabaseTicketRepository:
             return None
 
         clean_updates = {k: v for k, v in updates.items() if v is not None}
-        if clean_updates.get("status") == "Resolved" and not existing.get("resolved_at"):
-            clean_updates["resolved_at"] = datetime.now(timezone.utc).isoformat()
-        clean_updates["updated_at"] = datetime.now(timezone.utc).isoformat()
+        if clean_updates.get("status") == "Resolved" and not existing.get(
+            "resolved_at"
+        ):
+            clean_updates["resolved_at"] = datetime.now(UTC).isoformat()
+        clean_updates["updated_at"] = datetime.now(UTC).isoformat()
 
         res = (
             self.client.table("tickets")
@@ -124,7 +131,9 @@ class SupabaseTicketRepository:
 
         updated = res.data[0]
 
-        if "status" in clean_updates and clean_updates["status"] != existing.get("status"):
+        if "status" in clean_updates and clean_updates["status"] != existing.get(
+            "status"
+        ):
             event_type = (
                 "RESOLVED"
                 if clean_updates["status"] == "Resolved"
@@ -147,7 +156,9 @@ class SupabaseTicketRepository:
                 }
             ).execute()
 
-        if "team_id" in clean_updates and clean_updates["team_id"] != existing.get("team_id"):
+        if "team_id" in clean_updates and clean_updates["team_id"] != existing.get(
+            "team_id"
+        ):
             self.client.table("ticket_events").insert(
                 {
                     "ticket_id": ticket_id,

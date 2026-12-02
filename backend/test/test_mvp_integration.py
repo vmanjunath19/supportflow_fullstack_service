@@ -7,7 +7,7 @@ idempotency deduplication, SLA breach escalation sweeps, state-machine
 transition guards, and dead-letter queue (DLQ) outage recovery.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -135,7 +135,9 @@ class _QueryBuilder:
 
     def delete(self) -> "_QueryBuilder":
         if self._table == "ticket_events":
-            raise RuntimeError("ticket_events is an immutable append-only audit log (DELETE is not permitted)")
+            raise RuntimeError(
+                "ticket_events is an immutable append-only audit log (DELETE is not permitted)"
+            )
         self._op = "delete"
         return self
 
@@ -149,7 +151,11 @@ class _QueryBuilder:
         return self
 
     def lte(self, column: str, value: Any) -> "_QueryBuilder":
-        self._filters.append(lambda row: row.get(column) is not None and str(row.get(column)) <= str(value))
+        self._filters.append(
+            lambda row: (
+                row.get(column) is not None and str(row.get(column)) <= str(value)
+            )
+        )
         return self
 
     def order(self, column: str, desc: bool = False) -> "_QueryBuilder":
@@ -169,19 +175,23 @@ class _QueryBuilder:
         rows = self._db.tables[self._table]
 
         if self._op == "insert":
-            items = self._payload if isinstance(self._payload, list) else [self._payload]
+            items = (
+                self._payload if isinstance(self._payload, list) else [self._payload]
+            )
             inserted = []
             for item in items:
                 record = dict(item)
                 record.setdefault("id", str(uuid4()))
-                record.setdefault("created_at", datetime.now(timezone.utc).isoformat())
+                record.setdefault("created_at", datetime.now(UTC).isoformat())
                 rows.append(record)
                 inserted.append(dict(record))
             return _QueryResponse(inserted)
 
         if self._op == "update":
             if self._table == "ticket_events":
-                raise RuntimeError("ticket_events is an immutable append-only audit log (UPDATE is not permitted)")
+                raise RuntimeError(
+                    "ticket_events is an immutable append-only audit log (UPDATE is not permitted)"
+                )
             updated = []
             for row in rows:
                 if all(f(row) for f in self._filters):
@@ -191,7 +201,10 @@ class _QueryBuilder:
 
         matched = [dict(r) for r in rows if all(f(r) for f in self._filters)]
         if self._order_col:
-            matched.sort(key=lambda r: str(r.get(self._order_col) or ""), reverse=self._order_desc)
+            matched.sort(
+                key=lambda r: str(r.get(self._order_col) or ""),
+                reverse=self._order_desc,
+            )
         if self._limit is not None:
             matched = matched[: self._limit]
         if self._single:
@@ -232,7 +245,7 @@ def _build_webhook_envelope(
 ) -> tuple[dict[str, Any], dict[str, str]]:
     tid = ticket_id or uuid4()
     event_id = uuid4()
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
     payload = {
         "event_id": str(event_id),
         "event_type": "ticket.created",
@@ -273,7 +286,9 @@ def test_01_health_endpoint_confirms_active_scheduler(integration_env):
 # ---------------------------------------------------------------------------
 # Integration Test Case 2: End-to-End Ticket Creation, Auto-Routing & Audit Trail
 # ---------------------------------------------------------------------------
-def test_02_ticket_creation_routes_to_team_and_persists_immutable_audit_trail(integration_env):
+def test_02_ticket_creation_routes_to_team_and_persists_immutable_audit_trail(
+    integration_env,
+):
     client, db = integration_env
     tid = uuid4()
     payload, headers = _build_webhook_envelope(
@@ -372,7 +387,7 @@ def test_06_malformed_ticket_payload_rejected_with_422(integration_env):
     malformed_payload = {
         "event_id": str(uuid4()),
         "event_type": "ticket.created",
-        "occurred_at": datetime.now(timezone.utc).isoformat(),
+        "occurred_at": datetime.now(UTC).isoformat(),
         "record": {
             "id": "not-a-valid-uuid",
             "ticket_number": "not-an-integer",
@@ -381,7 +396,9 @@ def test_06_malformed_ticket_payload_rejected_with_422(integration_env):
     }
     headers = {"X-Webhook-Secret": webhooks_router.WEBHOOK_SECRET}
 
-    resp = client.post("/api/v1/webhooks/ticket-created", json=malformed_payload, headers=headers)
+    resp = client.post(
+        "/api/v1/webhooks/ticket-created", json=malformed_payload, headers=headers
+    )
     assert resp.status_code == 422
 
 
@@ -394,11 +411,15 @@ def test_07_duplicate_webhook_event_id_is_safely_ignored(integration_env):
     payload, headers = _build_webhook_envelope(ticket_id=tid, ticket_number=4007)
     db.tables["tickets"].append(dict(payload["record"]))
 
-    first = client.post("/api/v1/webhooks/ticket-created", json=payload, headers=headers)
+    first = client.post(
+        "/api/v1/webhooks/ticket-created", json=payload, headers=headers
+    )
     assert first.status_code == 200
     assert first.json()["status"] == "routed"
 
-    second = client.post("/api/v1/webhooks/ticket-created", json=payload, headers=headers)
+    second = client.post(
+        "/api/v1/webhooks/ticket-created", json=payload, headers=headers
+    )
     assert second.status_code == 200
     assert second.json()["status"] == "duplicate_ignored"
 
@@ -411,9 +432,11 @@ def test_07_duplicate_webhook_event_id_is_safely_ignored(integration_env):
 # ---------------------------------------------------------------------------
 # Integration Test Case 8: Scheduled SLA Breach Escalation & Warning Sweep
 # ---------------------------------------------------------------------------
-def test_08_sla_sweep_escalates_overdue_ticket_to_urgent_and_warns_near_breach(integration_env):
+def test_08_sla_sweep_escalates_overdue_ticket_to_urgent_and_warns_near_breach(
+    integration_env,
+):
     client, db = integration_env
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     overdue_id = str(uuid4())
     warning_id = str(uuid4())
 
@@ -464,7 +487,9 @@ def test_08_sla_sweep_escalates_overdue_ticket_to_urgent_and_warns_near_breach(i
 # ---------------------------------------------------------------------------
 # Integration Test Case 9: Strict State Machine Transitions & Illegal Rejection
 # ---------------------------------------------------------------------------
-def test_09_state_machine_enforces_valid_flow_and_rejects_closed_to_new(integration_env):
+def test_09_state_machine_enforces_valid_flow_and_rejects_closed_to_new(
+    integration_env,
+):
     client, db = integration_env
     tid = str(uuid4())
     db.tables["tickets"].append(
@@ -505,14 +530,20 @@ def test_09_state_machine_enforces_valid_flow_and_rejects_closed_to_new(integrat
 # ---------------------------------------------------------------------------
 # Integration Test Case 10: Simulated Network Outage -> DLQ Capture -> Recovery
 # ---------------------------------------------------------------------------
-def test_10_network_outage_queues_dead_letter_and_recovers_on_retry(integration_env, monkeypatch):
+def test_10_network_outage_queues_dead_letter_and_recovers_on_retry(
+    integration_env, monkeypatch
+):
     client, db = integration_env
-    monkeypatch.setenv("SLACK_WEBHOOK_URL", "https://hooks.slack.com/services/T000/B000/FAIL")
+    monkeypatch.setenv(
+        "SLACK_WEBHOOK_URL", "https://hooks.slack.com/services/T000/B000/FAIL"
+    )
 
     async def simulated_outage(*args, **kwargs):
         raise httpx.ConnectError("Simulated connection refused during outage")
 
-    monkeypatch.setattr("app.services.notifications.send_slack_notification", simulated_outage)
+    monkeypatch.setattr(
+        "app.services.notifications.send_slack_notification", simulated_outage
+    )
 
     tid = uuid4()
     payload, headers = _build_webhook_envelope(
@@ -536,13 +567,15 @@ def test_10_network_outage_queues_dead_letter_and_recovers_on_retry(integration_
 
     # 2. Fast-forward next_retry_at into the past and restore Slack endpoint health
     db.tables["webhook_dead_letters"][0]["next_retry_at"] = (
-        datetime.now(timezone.utc) - timedelta(seconds=5)
+        datetime.now(UTC) - timedelta(seconds=5)
     ).isoformat()
 
     async def healthy_executor(channel: str, endpoint_url: str | None, body: dict):
         return None  # Simulates 200 OK recovery
 
-    monkeypatch.setattr("app.services.retry_queue._default_channel_executor", healthy_executor)
+    monkeypatch.setattr(
+        "app.services.retry_queue._default_channel_executor", healthy_executor
+    )
 
     retry_resp = client.post("/api/v1/workers/retry-sweep")
     assert retry_resp.status_code == 200

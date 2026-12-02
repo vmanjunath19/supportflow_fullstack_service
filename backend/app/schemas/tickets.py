@@ -2,7 +2,15 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any, Literal
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 
 class TicketStatus(str, Enum):
@@ -14,11 +22,13 @@ class TicketStatus(str, Enum):
     CLOSED = "Closed"
     BLOCKED = "Blocked"
 
+
 _CATEGORY_NORMALIZATION = {
     "Software & Apps": "Software",
     "Network & VPN": "Network",
     "Hardware & Devices": "Hardware",
 }
+
 
 class TicketCategory(str, Enum):
     SOFTWARE_AND_APPS = "Software"
@@ -161,10 +171,12 @@ class TicketDetailResponse(BaseModel):
 
 # Reusable trimmed string constraint
 NonBlankTitle = Annotated[
-    str, Field(min_length=3, max_length=200, description="Concise summary of the incident")
+    str,
+    Field(min_length=3, max_length=200, description="Concise summary of the incident"),
 ]
 NonBlankDescription = Annotated[
-    str, Field(min_length=5, max_length=5000, description="Detailed problem description")
+    str,
+    Field(min_length=5, max_length=5000, description="Detailed problem description"),
 ]
 
 
@@ -207,13 +219,17 @@ class TicketUpdate(BaseModel):
     def validate_update_payload(self) -> "TicketUpdate":
         updatable = {"status", "team_id", "resolution_notes"}
         if not (self.model_fields_set & updatable):
-            raise ValueError("At least one of status, team_id, or resolution_notes must be provided")
+            raise ValueError(
+                "At least one of status, team_id, or resolution_notes must be provided"
+            )
         if (
             self.status in {TicketStatus.TRIAGED, TicketStatus.IN_PROGRESS}
             and "team_id" in self.model_fields_set
             and self.team_id is None
         ):
-            raise ValueError("team_id cannot be null when transitioning to Triaged or In Progress")
+            raise ValueError(
+                "team_id cannot be null when transitioning to Triaged or In Progress"
+            )
         return self
 
 
@@ -240,7 +256,11 @@ class TicketFilter(BaseModel):
 
     @model_validator(mode="after")
     def validate_date_range(self) -> "TicketFilter":
-        if self.created_from and self.created_to and self.created_from > self.created_to:
+        if (
+            self.created_from
+            and self.created_to
+            and self.created_from > self.created_to
+        ):
             raise ValueError("created_from must be earlier than or equal to created_to")
         return self
 

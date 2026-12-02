@@ -1,4 +1,5 @@
 from uuid import uuid4
+
 import pytest
 
 from app.services.notifications import (
@@ -65,6 +66,7 @@ def test_slack_and_email_formatters_embed_ticket_details_and_link():
 
     assert expected_link in plain_body
     assert expected_link in html_body
+
 
 @pytest.mark.asyncio
 async def test_dispatch_worker_dry_run_succeeds_without_external_secrets(monkeypatch):

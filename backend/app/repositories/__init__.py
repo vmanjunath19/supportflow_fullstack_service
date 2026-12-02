@@ -9,11 +9,11 @@ from app.repositories.memory import InMemoryTicketRepository
 from app.repositories.supabase import SupabaseTicketRepository
 
 __all__ = [
-    "TicketRepository",
-    "SupabaseTicketRepository",
+    "IllegalTransitionError",
     "InMemoryTicketRepository",
     "RepositoryError",
-    "TicketNotFoundError",
-    "IllegalTransitionError",
     "RepositoryValidationError",
+    "SupabaseTicketRepository",
+    "TicketNotFoundError",
+    "TicketRepository",
 ]

@@ -1,6 +1,7 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import MagicMock
 from uuid import uuid4
+
 import pytest
 
 from app.services.audit import (
@@ -13,7 +14,7 @@ from app.services.audit import (
 
 def test_build_audit_event_sets_utc_timestamp_and_actor():
     tid = uuid4()
-    ts = datetime(2026, 11, 20, 13, 30, tzinfo=timezone.utc)
+    ts = datetime(2026, 11, 20, 13, 30, tzinfo=UTC)
 
     event = build_audit_event(
         ticket_id=tid,

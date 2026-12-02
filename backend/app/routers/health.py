@@ -1,9 +1,11 @@
+import os
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Request
+from pydantic import BaseModel
+
 from app.schemas.health import HealthCheckResponse
 from app.services.health_service import get_service_health
-import os
-from datetime import datetime, timezone
-from pydantic import BaseModel
 
 router = APIRouter(tags=["Health"])
 
@@ -18,6 +20,7 @@ async def health_check() -> HealthCheckResponse:
 SLA_POLL_INTERVAL_SECONDS = int(os.getenv("SLA_POLL_INTERVAL_SECONDS", "60"))
 RETRY_POLL_INTERVAL_SECONDS = int(os.getenv("RETRY_POLL_INTERVAL_SECONDS", "30"))
 
+
 class HealthResponse(BaseModel):
     status: str
     service: str
@@ -26,6 +29,7 @@ class HealthResponse(BaseModel):
     sla_poll_interval_seconds: int
     retry_poll_interval_seconds: int
     timestamp_utc: str
+
 
 @router.get("/", summary="Root Service Status")
 async def root(request: Request) -> dict[str, str]:
@@ -37,6 +41,7 @@ async def root(request: Request) -> dict[str, str]:
         "docs": "/docs",
     }
 
+
 @router.get("/health")
 async def health_check(request: Request):
     scheduler = getattr(request.app.state, "scheduler", None)
@@ -47,5 +52,5 @@ async def health_check(request: Request):
         "sla_worker_running": bool(scheduler and scheduler.running),
         "sla_poll_interval_seconds": SLA_POLL_INTERVAL_SECONDS,
         "retry_poll_interval_seconds": RETRY_POLL_INTERVAL_SECONDS,
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
     }

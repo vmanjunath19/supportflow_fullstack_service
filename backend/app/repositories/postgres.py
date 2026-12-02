@@ -1,10 +1,12 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 from typing import Any
 from uuid import UUID
+
 from psycopg import errors as pg_errors
 from psycopg.rows import dict_row
+
 from app.core.auth import AuthenticatedUser
 from app.core.database import authenticated_connection, system_connection
 from app.core.rbac import assert_can_modify_ticket, assert_can_view_ticket
@@ -193,7 +195,7 @@ class PostgresAuthenticatedTicketRepository:
         category_val = str(_unwrap_value(category))
         priority_val = str(_unwrap_value(priority))
         sla_hours = PRIORITY_SLA_HOURS.get(priority_val, 24)
-        sla_due_at = datetime.now(timezone.utc) + timedelta(hours=sla_hours)
+        sla_due_at = datetime.now(UTC) + timedelta(hours=sla_hours)
         effective_actor = actor or self.current_user.email or self.current_user.id
 
         try:
@@ -230,7 +232,9 @@ class PostgresAuthenticatedTicketRepository:
                     )
                     created = await cur.fetchone()
                     if not created:
-                        raise RepositoryPermissionError("Ticket insertion was blocked by RLS.")
+                        raise RepositoryPermissionError(
+                            "Ticket insertion was blocked by RLS."
+                        )
 
                     await cur.execute(
                         """
@@ -247,7 +251,9 @@ class PostgresAuthenticatedTicketRepository:
                         (
                             str(created["id"]),
                             effective_actor,
-                            json.dumps({"priority": priority_val, "category": category_val}),
+                            json.dumps(
+                                {"priority": priority_val, "category": category_val}
+                            ),
                         ),
                     )
 
@@ -317,9 +323,9 @@ class PostgresAuthenticatedTicketRepository:
                         clean_updates.get("status") == "Resolved"
                         and existing.get("resolved_at") is None
                     ):
-                        clean_updates["resolved_at"] = datetime.now(timezone.utc)
+                        clean_updates["resolved_at"] = datetime.now(UTC)
 
-                    clean_updates["updated_at"] = datetime.now(timezone.utc)
+                    clean_updates["updated_at"] = datetime.now(UTC)
 
                     set_fragments: list[str] = []
                     set_params: list[Any] = []
@@ -335,7 +341,7 @@ class PostgresAuthenticatedTicketRepository:
                     await cur.execute(
                         f"""
                         UPDATE public.tickets
-                        SET {', '.join(set_fragments)}
+                        SET {", ".join(set_fragments)}
                         WHERE id = %s::uuid
                         RETURNING
                             id, ticket_number, title, description, category,

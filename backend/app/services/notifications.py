@@ -3,12 +3,13 @@ import os
 import smtplib
 from dataclasses import asdict, dataclass
 from email.message import EmailMessage
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID
-from app.services.retry_queue import enqueue_failed_dispatch
 
 import httpx
+
+from app.services.retry_queue import enqueue_failed_dispatch
 
 logger = logging.getLogger("supportflow.notifications")
 
@@ -22,7 +23,7 @@ class TicketNotificationPayload:
     summary: str
     description_excerpt: str
     assigned_team: str
-    escalation_email: Optional[str]
+    escalation_email: str | None
     requester_email: str
     workspace_link: str
     matched_rule: str
@@ -32,10 +33,9 @@ class TicketNotificationPayload:
         return asdict(self)
 
 
-def build_workspace_link(ticket_id: UUID | str, base_url: Optional[str] = None) -> str:
+def build_workspace_link(ticket_id: UUID | str, base_url: str | None = None) -> str:
     frontend_url = (
-        base_url
-        or os.getenv("FRONTEND_WORKSPACE_URL", "http://localhost:5173")
+        base_url or os.getenv("FRONTEND_WORKSPACE_URL", "http://localhost:5173")
     ).rstrip("/")
     query = urlencode({"ticket": str(ticket_id)})
     return f"{frontend_url}/?{query}"
@@ -50,11 +50,11 @@ def build_notification_payload(
     title: str,
     description: str,
     assigned_team: str,
-    escalation_email: Optional[str],
+    escalation_email: str | None,
     requester_email: str,
     matched_rule: str,
     escalation_applied: bool = False,
-    frontend_base_url: Optional[str] = None,
+    frontend_base_url: str | None = None,
 ) -> TicketNotificationPayload:
     formatted_id = f"TKT-{ticket_number}"
     clean_desc = (description or "").strip()
@@ -101,10 +101,16 @@ def build_slack_webhook_body(payload: TicketNotificationPayload) -> dict[str, An
             {
                 "type": "section",
                 "fields": [
-                    {"type": "mrkdwn", "text": f"*Assigned Team:*\n{payload.assigned_team}{escalation_note}"},
+                    {
+                        "type": "mrkdwn",
+                        "text": f"*Assigned Team:*\n{payload.assigned_team}{escalation_note}",
+                    },
                     {"type": "mrkdwn", "text": f"*Priority:*\n{priority_badge}"},
                     {"type": "mrkdwn", "text": f"*Category:*\n{payload.category}"},
-                    {"type": "mrkdwn", "text": f"*Requester:*\n{payload.requester_email}"},
+                    {
+                        "type": "mrkdwn",
+                        "text": f"*Requester:*\n{payload.requester_email}",
+                    },
                 ],
             },
             {
@@ -119,7 +125,10 @@ def build_slack_webhook_body(payload: TicketNotificationPayload) -> dict[str, An
                 "elements": [
                     {
                         "type": "button",
-                        "text": {"type": "plain_text", "text": "Open in SupportFlow Workspace"},
+                        "text": {
+                            "type": "plain_text",
+                            "text": "Open in SupportFlow Workspace",
+                        },
                         "url": payload.workspace_link,
                         "style": "primary",
                     }
@@ -129,11 +138,17 @@ def build_slack_webhook_body(payload: TicketNotificationPayload) -> dict[str, An
     }
 
 
-def build_email_message(payload: TicketNotificationPayload, sender_email: str) -> EmailMessage:
+def build_email_message(
+    payload: TicketNotificationPayload, sender_email: str
+) -> EmailMessage:
     """Constructs a multi-part plain-text + HTML email alert for the assigned support team."""
-    recipient = payload.escalation_email or os.getenv("DEFAULT_TRIAGE_EMAIL", "triage-desk@supportflow.local")
+    recipient = payload.escalation_email or os.getenv(
+        "DEFAULT_TRIAGE_EMAIL", "triage-desk@supportflow.local"
+    )
     msg = EmailMessage()
-    msg["Subject"] = f"[{payload.formatted_ticket_id}] [{payload.priority}] {payload.summary} — Assigned to {payload.assigned_team}"
+    msg["Subject"] = (
+        f"[{payload.formatted_ticket_id}] [{payload.priority}] {payload.summary} — Assigned to {payload.assigned_team}"
+    )
     msg["From"] = sender_email
     msg["To"] = recipient
 
@@ -178,14 +193,16 @@ def build_email_message(payload: TicketNotificationPayload, sender_email: str) -
 
 async def send_slack_notification(
     payload: TicketNotificationPayload,
-    webhook_url: Optional[str] = None,
-    client: Optional[httpx.AsyncClient] = None,
+    webhook_url: str | None = None,
+    client: httpx.AsyncClient | None = None,
 ) -> dict[str, Any]:
     target_url = (webhook_url or os.getenv("SLACK_WEBHOOK_URL", "")).strip()
     body = build_slack_webhook_body(payload)
 
     if not target_url:
-        logger.info("SLACK_WEBHOOK_URL not configured; dry-run payload: %s", body["text"])
+        logger.info(
+            "SLACK_WEBHOOK_URL not configured; dry-run payload: %s", body["text"]
+        )
         return {"channel": "slack", "status": "dry_run", "preview": body["text"]}
 
     if client is not None:
@@ -250,8 +267,15 @@ async def dispatch_routing_notifications(
     try:
         results["channels"]["slack"] = await send_slack_notification(payload)
     except Exception as exc:
-        logger.exception("Slack notification failed for %s; queueing retry", payload.formatted_ticket_id)
-        results["channels"]["slack"] = {"channel": "slack", "status": "queued_retry", "error": str(exc)}
+        logger.exception(
+            "Slack notification failed for %s; queueing retry",
+            payload.formatted_ticket_id,
+        )
+        results["channels"]["slack"] = {
+            "channel": "slack",
+            "status": "queued_retry",
+            "error": str(exc),
+        }
         enqueue_failed_dispatch(
             supabase_client,
             ticket_id=payload.ticket_id,
@@ -264,8 +288,15 @@ async def dispatch_routing_notifications(
     try:
         results["channels"]["email"] = send_email_notification(payload)
     except Exception as exc:
-        logger.exception("Email notification failed for %s; queueing retry", payload.formatted_ticket_id)
-        results["channels"]["email"] = {"channel": "email", "status": "queued_retry", "error": str(exc)}
+        logger.exception(
+            "Email notification failed for %s; queueing retry",
+            payload.formatted_ticket_id,
+        )
+        results["channels"]["email"] = {
+            "channel": "email",
+            "status": "queued_retry",
+            "error": str(exc),
+        }
         enqueue_failed_dispatch(
             supabase_client,
             ticket_id=payload.ticket_id,

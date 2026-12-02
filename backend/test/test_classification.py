@@ -1,7 +1,8 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from app.services.classification import classify_incident
 
-FIXED_NOW = datetime(2026, 11, 22, 12, 0, tzinfo=timezone.utc)
+FIXED_NOW = datetime(2026, 11, 22, 12, 0, tzinfo=UTC)
 
 
 def test_scenario_01_production_outage_elevates_to_urgent_1h_sla():

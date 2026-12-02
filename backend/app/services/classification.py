@@ -1,6 +1,6 @@
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
 import re
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 ImpactLevel = Literal["High", "Medium", "Low"]
@@ -204,7 +204,9 @@ def evaluate_sentiment_and_urgency_heuristics(
     urgency_hits = sum(1 for pat in URGENCY_CUE_PATTERNS if re.search(pat, corpus))
     if urgency_hits:
         signals.urgency_score += urgency_hits * 2
-        signals.triggered_heuristics.append(f"heuristic:urgency_lexicon(x{urgency_hits})")
+        signals.triggered_heuristics.append(
+            f"heuristic:urgency_lexicon(x{urgency_hits})"
+        )
 
     blast_hits = sum(1 for pat in BLAST_RADIUS_PATTERNS if re.search(pat, corpus))
     if blast_hits:
@@ -254,7 +256,7 @@ def classify_incident(
       5. High-impact Software -> Cloud & DevOps escalation override
       6. SLA response & resolution deadline calculation
     """
-    ref_time = now or datetime.now(timezone.utc)
+    ref_time = now or datetime.now(UTC)
     corpus = f"{title}\n{description}".lower()
 
     effective_priority: PriorityLevel = requested_priority

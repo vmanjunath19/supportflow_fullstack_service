@@ -1,6 +1,7 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
 from supabase import Client, create_client
+
 from app.core.auth import AuthenticatedUser, bearer_scheme, get_current_user
 from app.core.config import get_settings
 

@@ -1,7 +1,9 @@
 import inspect
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+
 from app.dependencies import get_authenticated_ticket_repository
 from app.repositories.exceptions import (
     RepositoryConflictError,
@@ -31,7 +33,9 @@ def _compute_sla_summary(
     sla_due_at: datetime | str | None, status_val: str
 ) -> TicketSlaSummary:
     if not sla_due_at:
-        return TicketSlaSummary(sla_due_at=None, is_breached=False, remaining_seconds=None)
+        return TicketSlaSummary(
+            sla_due_at=None, is_breached=False, remaining_seconds=None
+        )
 
     due_dt = (
         sla_due_at
@@ -39,9 +43,9 @@ def _compute_sla_summary(
         else datetime.fromisoformat(sla_due_at.replace("Z", "+00:00"))
     )
     if due_dt.tzinfo is None:
-        due_dt = due_dt.replace(tzinfo=timezone.utc)
+        due_dt = due_dt.replace(tzinfo=UTC)
 
-    remaining = int((due_dt - datetime.now(timezone.utc)).total_seconds())
+    remaining = int((due_dt - datetime.now(UTC)).total_seconds())
     is_closed = status_val in ("Resolved", "Closed")
     return TicketSlaSummary(
         sla_due_at=due_dt,
@@ -92,7 +96,10 @@ async def _run_post_creation_automation(ticket: dict) -> None:
         if inspect.isawaitable(result):
             await result
 
-        logger.info("Post-creation triage automation completed for ticket_id=%s", ticket.get("id"))
+        logger.info(
+            "Post-creation triage automation completed for ticket_id=%s",
+            ticket.get("id"),
+        )
     except Exception:
         logger.exception(
             "Post-creation automation failed for ticket_id=%s",
@@ -116,7 +123,9 @@ async def list_tickets(
         limit=limit,
         offset=offset,
     )
-    return PaginatedTicketsResponse(items=items, total=total, limit=limit, offset=offset)
+    return PaginatedTicketsResponse(
+        items=items, total=total, limit=limit, offset=offset
+    )
 
 
 @router.post("", response_model=TicketResponse, status_code=status.HTTP_201_CREATED)
@@ -138,13 +147,17 @@ async def create_ticket(
         background_tasks.add_task(_run_post_creation_automation, created)
         return created
     except RepositoryPermissionError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
+        ) from exc
     except RepositoryValidationError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         ) from exc
     except RepositoryConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
     except Exception as exc:
         logger.exception("Unhandled error in create_ticket")
         raise HTTPException(
@@ -163,7 +176,9 @@ async def get_ticket_detail(
     try:
         ticket = await repo.get_ticket_by_id(ticket_id)
     except RepositoryPermissionError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
+        ) from exc
 
     if not ticket:
         raise HTTPException(
@@ -196,9 +211,13 @@ async def update_ticket(
             actor=payload.actor,
         )
     except TicketNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
     except RepositoryPermissionError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
+        ) from exc
     except RepositoryValidationError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
