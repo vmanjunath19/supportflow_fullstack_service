@@ -35,6 +35,7 @@ export interface Ticket {
   category: TicketCategory;
   priority: TicketPriority;
   status: TicketStatus;
+  requester_id?: string | null;
   team_id: string | null;
   sla_policy_id: string | null;
   requester_email: string;
@@ -42,7 +43,7 @@ export interface Ticket {
   sla_due_at: string | null;
   resolved_at: string | null;
   created_at: string;
-  updated_at: string;
+  updated_at: string | null;
   // Joined relation from support_teams
   support_teams?: {
     name: string;

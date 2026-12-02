@@ -1,13 +1,50 @@
 from uuid import uuid4
+
 from app.services.routing import evaluate_routing_rule
 
 SAMPLE_TEAMS = [
-    {"id": str(uuid4()), "name": "IT Field Support", "default_category": "Hardware", "escalation_email": "field-support@supportflow.local", "is_active": True},
-    {"id": str(uuid4()), "name": "Application Support", "default_category": "Software", "escalation_email": "app-support@supportflow.local", "is_active": True},
-    {"id": str(uuid4()), "name": "Network Operations", "default_category": "Network", "escalation_email": "netops-oncall@supportflow.local", "is_active": True},
-    {"id": str(uuid4()), "name": "Identity & Security", "default_category": "Access & IAM", "escalation_email": "secops-oncall@supportflow.local", "is_active": True},
-    {"id": str(uuid4()), "name": "Cloud & DevOps", "default_category": "Database & Cloud", "escalation_email": "devops-oncall@supportflow.local", "is_active": True},
-    {"id": str(uuid4()), "name": "General Triage Desk", "default_category": None, "escalation_email": "triage-desk@supportflow.local", "is_active": True},
+    {
+        "id": str(uuid4()),
+        "name": "IT Field Support",
+        "default_category": "Hardware",
+        "escalation_email": "field-support@supportflow.local",
+        "is_active": True,
+    },
+    {
+        "id": str(uuid4()),
+        "name": "Application Support",
+        "default_category": "Software",
+        "escalation_email": "app-support@supportflow.local",
+        "is_active": True,
+    },
+    {
+        "id": str(uuid4()),
+        "name": "Network Operations",
+        "default_category": "Network",
+        "escalation_email": "netops-oncall@supportflow.local",
+        "is_active": True,
+    },
+    {
+        "id": str(uuid4()),
+        "name": "Identity & Security",
+        "default_category": "Access & IAM",
+        "escalation_email": "secops-oncall@supportflow.local",
+        "is_active": True,
+    },
+    {
+        "id": str(uuid4()),
+        "name": "Cloud & DevOps",
+        "default_category": "Database & Cloud",
+        "escalation_email": "devops-oncall@supportflow.local",
+        "is_active": True,
+    },
+    {
+        "id": str(uuid4()),
+        "name": "General Triage Desk",
+        "default_category": None,
+        "escalation_email": "triage-desk@supportflow.local",
+        "is_active": True,
+    },
 ]
 
 

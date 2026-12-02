@@ -1,9 +1,19 @@
-from fastapi.testclient import TestClient
-from app.main import app
 import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+
 
 @pytest.mark.parametrize(
-    ("title", "description", "category", "requested_priority", "expected_priority", "expected_team", "expected_sla_hours"),
+    (
+        "title",
+        "description",
+        "category",
+        "requested_priority",
+        "expected_priority",
+        "expected_team",
+        "expected_sla_hours",
+    ),
     [
         (
             "Order spare ergonomic footrest",
@@ -62,7 +72,9 @@ def test_classify_endpoint_all_priorities_end_to_end(
                 "requested_priority": requested_priority,
             },
         )
-        assert resp.status_code == 200, f"Expected 200 OK, got {resp.status_code}: {resp.text}"
+        assert resp.status_code == 200, (
+            f"Expected 200 OK, got {resp.status_code}: {resp.text}"
+        )
         body = resp.json()
         assert body["effective_priority"] == expected_priority, (
             f"Expected priority '{expected_priority}', got '{body['effective_priority']}'"
@@ -73,7 +85,9 @@ def test_classify_endpoint_all_priorities_end_to_end(
         assert body["sla"]["resolution_target_hours"] == expected_sla_hours, (
             f"Expected {expected_sla_hours}h SLA, got {body['sla']['resolution_target_hours']}h"
         )
-        assert expected_team in body["rationale"], f"Team '{expected_team}' missing from rationale: {body['rationale']}"
+        assert expected_team in body["rationale"], (
+            f"Team '{expected_team}' missing from rationale: {body['rationale']}"
+        )
 
 
 def test_classify_endpoint_edge_cases_boundary_and_whitespace_stripping():
@@ -97,13 +111,20 @@ def test_swagger_docs_and_openapi_expose_classify_endpoint():
     with TestClient(app) as client:
         docs_resp = client.get("/docs")
         assert docs_resp.status_code == 200, "Swagger UI /docs did not return 200 OK"
-        assert "Swagger UI" in docs_resp.text, "Swagger UI HTML marker missing from /docs"
+        assert "Swagger UI" in docs_resp.text, (
+            "Swagger UI HTML marker missing from /docs"
+        )
 
         openapi_resp = client.get("/openapi.json")
-        assert openapi_resp.status_code == 200, "OpenAPI schema /openapi.json did not return 200 OK"
+        assert openapi_resp.status_code == 200, (
+            "OpenAPI schema /openapi.json did not return 200 OK"
+        )
         paths = openapi_resp.json()["paths"]
-        assert "/api/v1/classify" in paths, f"/api/v1/classify missing from OpenAPI paths: {list(paths.keys())}"
-        
+        assert "/api/v1/classify" in paths, (
+            f"/api/v1/classify missing from OpenAPI paths: {list(paths.keys())}"
+        )
+
+
 def test_classify_endpoint_returns_200_with_priority_team_and_rationale():
     with TestClient(app) as client:
         resp = client.post(

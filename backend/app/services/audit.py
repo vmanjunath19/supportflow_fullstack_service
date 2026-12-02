@@ -1,8 +1,8 @@
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 from uuid import UUID
 
 logger = logging.getLogger("supportflow.audit")
@@ -31,8 +31,8 @@ class AuditEventRecord:
     ticket_id: str
     actor: str
     event_type: str
-    previous_state: Optional[str]
-    new_state: Optional[str]
+    previous_state: str | None
+    new_state: str | None
     metadata: dict[str, Any]
     created_at: str
 
@@ -53,23 +53,27 @@ def build_audit_event(
     ticket_id: UUID | str,
     actor: AutomatedActor | str,
     event_type: AutomatedEventType | str,
-    previous_state: Optional[str] = None,
-    new_state: Optional[str] = None,
-    metadata: Optional[dict[str, Any]] = None,
-    occurred_at: Optional[datetime] = None,
+    previous_state: str | None = None,
+    new_state: str | None = None,
+    metadata: dict[str, Any] | None = None,
+    occurred_at: datetime | None = None,
 ) -> AuditEventRecord:
     """Constructs a validated, UTC-timestamped immutable audit event record."""
     actor_str = actor.value if isinstance(actor, AutomatedActor) else str(actor).strip()
-    event_str = event_type.value if isinstance(event_type, AutomatedEventType) else str(event_type).strip()
+    event_str = (
+        event_type.value
+        if isinstance(event_type, AutomatedEventType)
+        else str(event_type).strip()
+    )
 
     if not actor_str:
         raise ValueError("Audit event requires a non-empty actor.")
     if not event_str:
         raise ValueError("Audit event requires a non-empty event_type.")
 
-    ts = occurred_at or datetime.now(timezone.utc)
+    ts = occurred_at or datetime.now(UTC)
     if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
+        ts = ts.replace(tzinfo=UTC)
 
     enriched_metadata = {
         **(metadata or {}),
@@ -94,10 +98,10 @@ def record_audit_event(
     ticket_id: UUID | str,
     actor: AutomatedActor | str,
     event_type: AutomatedEventType | str,
-    previous_state: Optional[str] = None,
-    new_state: Optional[str] = None,
-    metadata: Optional[dict[str, Any]] = None,
-    occurred_at: Optional[datetime] = None,
+    previous_state: str | None = None,
+    new_state: str | None = None,
+    metadata: dict[str, Any] | None = None,
+    occurred_at: datetime | None = None,
 ) -> dict[str, Any]:
     """
     Appends an immutable audit record into `public.ticket_events`.
@@ -115,7 +119,9 @@ def record_audit_event(
     payload = record.to_insert_dict()
 
     if supabase is None:
-        logger.debug("Supabase client not provided; returning dry-run audit payload: %s", payload)
+        logger.debug(
+            "Supabase client not provided; returning dry-run audit payload: %s", payload
+        )
         return payload
 
     resp = supabase.table("ticket_events").insert(payload).execute()

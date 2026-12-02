@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from app.schemas.health import HealthCheckResponse
 
 
@@ -8,5 +9,5 @@ def get_service_health(service_name: str, version: str) -> HealthCheckResponse:
         status="ok",
         service=service_name,
         version=version,
-        timestamp_utc=datetime.now(timezone.utc),
+        timestamp_utc=datetime.now(UTC),
     )

@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Request, status
 
 from app.schemas.classification import (
@@ -7,12 +8,13 @@ from app.schemas.classification import (
     TicketClassificationResponse,
 )
 from app.services.classification import (
-    ClassificationResult,
     SLA_TARGETS,
+    ClassificationResult,
     classify_incident,
 )
 
 router = APIRouter(tags=["Classification"])
+
 
 def _build_classification_rationale(
     *,
@@ -20,7 +22,7 @@ def _build_classification_rationale(
     result: ClassificationResult,
     response_minutes: int,
     resolution_hours: int,
-    ) -> str:
+) -> str:
     """Constructs a clear, auditable summary explaining the triage engine's decision."""
     priority_note = (
         f"Escalated priority from '{requested_priority}' to '{result.effective_priority}'"
@@ -50,12 +52,11 @@ def _build_classification_rationale(
         "the computed priority, target support team, SLA deadlines, and rationale."
     ),
 )
-
 async def classify_ticket(
     payload: TicketClassificationRequest,
     request: Request,
 ) -> TicketClassificationResponse:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     result = classify_incident(
         title=payload.title,
         description=payload.description,

@@ -1,8 +1,8 @@
 import logging
 import os
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 from app.services.notifications import (
@@ -28,10 +28,10 @@ class SlaEvaluationResult:
 
 def parse_iso_timestamp(value: str | datetime) -> datetime:
     if isinstance(value, datetime):
-        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
     cleaned = value.replace("Z", "+00:00")
     dt = datetime.fromisoformat(cleaned)
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def classify_sla_ticket(
@@ -117,14 +117,14 @@ def classify_sla_ticket(
 
 async def run_sla_escalation_sweep(
     supabase: Any,
-    now: Optional[datetime] = None,
+    now: datetime | None = None,
     warning_window_minutes: int = DEFAULT_WARNING_WINDOW_MINUTES,
 ) -> dict[str, Any]:
     """
     Cron job entrypoint: scans active tickets with `sla_due_at`, escalates overdue
     tickets to Urgent, emits audit alerts, and notifies assigned teams.
     """
-    current_time = now or datetime.now(timezone.utc)
+    current_time = now or datetime.now(UTC)
     now_iso = current_time.isoformat()
 
     # 1. Fetch open tickets that have an SLA deadline
@@ -172,9 +172,7 @@ async def run_sla_escalation_sweep(
 
     # 3. Load support teams lookup for team names & escalation emails
     teams_resp = (
-        supabase.table("support_teams")
-        .select("id, name, escalation_email")
-        .execute()
+        supabase.table("support_teams").select("id, name, escalation_email").execute()
     )
     teams_by_id = {str(team["id"]): team for team in (teams_resp.data or [])}
 
@@ -236,7 +234,9 @@ async def run_sla_escalation_sweep(
                 matched_rule="sla_worker:overdue_breach_escalation",
                 escalation_applied=True,
             )
-            await dispatch_routing_notifications(notif_payload, supabase_client=supabase)
+            await dispatch_routing_notifications(
+                notif_payload, supabase_client=supabase
+            )
             escalated_count += 1
 
         elif eval_result.action == "near_breach_warned":
@@ -268,7 +268,9 @@ async def run_sla_escalation_sweep(
                 matched_rule="sla_worker:near_breach_warning",
                 escalation_applied=False,
             )
-            await dispatch_routing_notifications(notif_payload, supabase_client=supabase)
+            await dispatch_routing_notifications(
+                notif_payload, supabase_client=supabase
+            )
             warned_count += 1
 
         action_summaries.append(

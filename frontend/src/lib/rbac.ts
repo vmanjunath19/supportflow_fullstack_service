@@ -1,4 +1,26 @@
 import type { Ticket, TicketStatus, UserRole } from '../types/database';
+import type { User } from '@supabase/supabase-js';
+import type { AppRole } from '../hooks/useAuthSession';
+
+export function getUserRole(user: User | null | undefined): AppRole {
+  const role = user?.app_metadata?.role;
+  if (role === 'admin' || role === 'agent') {
+    return role;
+  }
+  return 'customer';
+}
+
+export function canAccessAgentWorkspace(role: AppRole): boolean {
+  return role === 'agent' || role === 'admin';
+}
+
+export function canTriageOrResolveTickets(role: AppRole): boolean {
+  return role === 'agent' || role === 'admin';
+}
+
+export function canDeleteTickets(role: AppRole): boolean {
+  return role === 'admin';
+}
 
 export interface RolePermissions {
   role: UserRole;

@@ -1,0 +1,90 @@
+name: Backend CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    branches:
+      - main
+      - develop
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-ci.yml"
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint-typecheck-test:
+    name: Lint, Type Check & Pytest (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+
+    env:
+      # Safe deterministic test secrets so FastAPI Settings() & JWT tests run without live Supabase
+      ENVIRONMENT: test
+      SUPABASE_URL: https://example.supabase.co
+      SUPABASE_ANON_KEY: test-anon-key-placeholder
+      SUPABASE_SERVICE_ROLE_KEY: test-service-role-key-placeholder
+      SUPABASE_JWT_SECRET: test-super-secret-jwt-key-at-least-32-chars-long
+      SUPABASE_JWT_AUDIENCE: authenticated
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/supportflow_test
+      ALLOWED_ORIGINS: http://localhost:5173
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+          cache-dependency-path: |
+            backend/requirements*.txt
+            backend/pyproject.toml
+
+      - name: Install backend and CI dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          if [ -f requirements-dev.txt ]; then pip install -r requirements-dev.txt; fi
+          if [ -f pyproject.toml ]; then pip install -e ".[dev]" || pip install -e .; fi
+          pip install ruff mypy pytest pytest-asyncio pytest-cov httpx
+
+      - name: Lint & format check with Ruff
+        run: |
+          ruff check app test
+          ruff format --check app test
+
+      - name: Static type check with Mypy
+        run: |
+          mypy app --ignore-missing-imports --check-untyped-defs
+
+      - name: Run unit, integration & security penetration tests
+        run: |
+          pytest test -v --tb=short --junitxml=pytest-report.xml
+
+      - name: Upload JUnit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-pytest-report-py${{ matrix.python-version }}
+          path: backend/pytest-report.xml
+          retention-days: 14

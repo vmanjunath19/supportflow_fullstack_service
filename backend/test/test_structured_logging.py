@@ -12,7 +12,10 @@ def test_mask_sensitive_data_redacts_secrets_and_bearer_tokens():
     sample = {
         "x-webhook-secret": "sf_whsec_super_secret_123",
         "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.abc.xyz",
-        "nested": {"supabase_service_role_key": "sbp_secret_key", "team": "Cloud & DevOps"},
+        "nested": {
+            "supabase_service_role_key": "sbp_secret_key",
+            "team": "Cloud & DevOps",
+        },
         "note": "Failed auth with token=my_raw_token_999",
     }
     redacted = mask_sensitive_data(sample)

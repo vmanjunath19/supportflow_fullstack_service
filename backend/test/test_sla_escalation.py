@@ -1,11 +1,11 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from app.services.sla_escalation import classify_sla_ticket
 
 
 def test_overdue_ticket_escalates_priority_to_urgent():
-    now = datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
     ticket = {
         "id": str(uuid4()),
         "ticket_number": 2001,
@@ -28,7 +28,7 @@ def test_overdue_ticket_escalates_priority_to_urgent():
 
 
 def test_ticket_nearing_sla_breach_triggers_warning_without_priority_change():
-    now = datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
     ticket = {
         "id": str(uuid4()),
         "ticket_number": 2002,
@@ -52,7 +52,7 @@ def test_ticket_nearing_sla_breach_triggers_warning_without_priority_change():
 
 
 def test_already_escalated_ticket_is_skipped_on_subsequent_cron_runs():
-    now = datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
     ticket = {
         "id": str(uuid4()),
         "ticket_number": 2003,
@@ -72,7 +72,7 @@ def test_already_escalated_ticket_is_skipped_on_subsequent_cron_runs():
 
 
 def test_resolved_or_closed_tickets_never_escalate():
-    now = datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
     ticket = {
         "id": str(uuid4()),
         "ticket_number": 2004,

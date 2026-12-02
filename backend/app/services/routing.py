@@ -1,13 +1,13 @@
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 from uuid import UUID
 
 
 @dataclass(frozen=True)
 class RoutingDecision:
     target_team_name: str
-    team_id: Optional[UUID]
-    escalation_email: Optional[str]
+    team_id: UUID | None
+    escalation_email: str | None
     matched_rule: str
     is_fallback: bool
     escalation_applied: bool
@@ -47,7 +47,7 @@ def evaluate_routing_rule(
     normalized_priority = (priority or "").strip().lower()
     is_high_impact = normalized_priority in HIGH_IMPACT_PRIORITIES
 
-    matched_team: Optional[dict[str, Any]] = None
+    matched_team: dict[str, Any] | None = None
     matched_rule = ""
     is_fallback = False
     escalation_applied = False
