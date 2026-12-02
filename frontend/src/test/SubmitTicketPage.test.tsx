@@ -9,7 +9,10 @@ describe('SubmitTicketPage (Self-Service Submission Wizard)', () => {
     const user = userEvent.setup({ delay: null });
     renderWithProviders(<SubmitTicketPage />, { initialEntries: ['/tickets/new'] });
 
-    // Attempt to advance without entering an email
+    // Clear the prefilled authenticated user email before testing empty submission
+    const emailInput = screen.getByLabelText(/your work email/i);
+    fireEvent.change(emailInput, { target: { value: '' } });
+
     await user.click(screen.getByRole('button', { name: /continue/i }));
     expect(
       await screen.findByText(/email is required|valid.*email|invalid email/i)
@@ -17,7 +20,6 @@ describe('SubmitTicketPage (Self-Service Submission Wizard)', () => {
     expect(screen.queryByLabelText(/incident summary/i)).not.toBeInTheDocument();
 
     // Enter malformed email
-    const emailInput = screen.getByLabelText(/your work email/i);
     fireEvent.change(emailInput, { target: { value: 'not-an-email' } });
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
@@ -26,6 +28,7 @@ describe('SubmitTicketPage (Self-Service Submission Wizard)', () => {
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/incident summary/i)).not.toBeInTheDocument();
   });
+
   it('validates Step 2 title and description minimum lengths before Step 3', async () => {
     const user = userEvent.setup({ delay: null });
     renderWithProviders(<SubmitTicketPage />, { initialEntries: ['/tickets/new'] });

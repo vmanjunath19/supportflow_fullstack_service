@@ -1,0 +1,93 @@
+name: Frontend CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - Dev
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+  pull_request:
+    branches:
+      - main
+      - develop
+      - Dev
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Vitest, Typecheck & Production Vite Build (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["22"]
+
+    env:
+      # Safe deterministic placeholders so Vite build & env guards validate in CI
+      VITE_SUPABASE_URL: https://example.supabase.co
+      VITE_SUPABASE_ANON_KEY: test-anon-key-placeholder
+      VITE_API_BASE_URL: http://localhost:8000
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint frontend code
+        run: npm run lint --if-present
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: Run Vitest suite
+        run: npx vitest run --reporter=verbose --reporter=junit --outputFile=vitest-report.xml
+
+      - name: Build production Vite bundle
+        run: npm run build
+
+      - name: Verify production build output
+        run: |
+          test -f dist/index.html
+          test -d dist/assets
+          echo "Production build verified: $(du -sh dist | cut -f1)"
+
+      - name: Upload production build artifact
+        if: matrix.node-version == '22'
+        uses: actions/upload-artifact@v4
+        with:
+          name: supportflow-frontend-dist
+          path: frontend/dist/
+          retention-days: 14
+
+      - name: Upload Vitest report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-report-node${{ matrix.node-version }}
+          path: frontend/vitest-report.xml
+          retention-days: 14
