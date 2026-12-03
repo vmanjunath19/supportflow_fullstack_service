@@ -4,7 +4,7 @@
 
 **A Full-Stack Multi-Tenant Customer Support & Ticket Operations Platform**
 
-[![Production CD](https://github.com/<your-github-username>/supportflow_fullstack_service/actions/workflows/cd-production.yml/badge.svg)](https://github.com/<your-github-username>/supportflow_fullstack_service/actions/workflows/cd-production.yml)
+[![Production CD](https://github.com/vmanjunath19/supportflow_fullstack_service/actions/workflows/cd-production.yml/badge.svg)](https://github.com/vmanjunath19/supportflow_fullstack_service/actions/workflows/cd-production.yml)
 [![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
