@@ -11,6 +11,7 @@ os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
 os.environ.setdefault("SUPABASE_ANON_KEY", "test-anon-key")
 os.environ.setdefault("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
 os.environ.setdefault("SUPABASE_JWT_SECRET", "test-jwt-secret-key-for-unit-tests-only")
+os.environ.setdefault("WEBHOOK_SECRET", "test-webhook-secret-for-unit-tests-only")
 
 import app as app_pkg
 import app.main as main_module
