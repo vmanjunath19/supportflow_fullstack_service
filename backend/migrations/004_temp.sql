@@ -1,3 +1,3 @@
 UPDATE auth.users
 SET email_confirmed_at = NOW()
-WHERE email = 'vmanj unath347@gmail.com';
+WHERE email = 'vmanjunath347@gmail.com';
