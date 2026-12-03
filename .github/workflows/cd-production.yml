@@ -44,7 +44,7 @@ jobs:
       - name: Install, test & typecheck frontend
         working-directory: frontend
         run: |
-          npm ci
+          npm install
           npx vitest run
           npm run build
 
