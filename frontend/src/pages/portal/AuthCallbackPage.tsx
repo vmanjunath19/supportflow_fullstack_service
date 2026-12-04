@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import type { EmailOtpType } from '@supabase/supabase-js';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -9,29 +10,54 @@ export function AuthCallbackPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const completeOAuthLogin = async () => {
-      try {
-        const params = new URLSearchParams(window.location.search);
-        const code = params.get('code');
-        const errorDescription = params.get('error_description');
+    let active = true;
 
+    const completeAuth = async () => {
+      try {
+        const searchParams = new URLSearchParams(window.location.search);
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+
+        const errorDescription =
+          searchParams.get('error_description') || hashParams.get('error_description');
         if (errorDescription) {
           throw new Error(errorDescription);
         }
 
+        const code = searchParams.get('code');
+        const tokenHash = searchParams.get('token_hash');
+        const type = searchParams.get('type') as EmailOtpType | null;
+
         if (code) {
           const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
           if (exchangeError) throw exchangeError;
+        } else if (tokenHash && type) {
+          const { error: verifyError } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type,
+          });
+          if (verifyError) throw verifyError;
+        } else {
+          // For implicit flow (#access_token=...), allow detectSessionInUrl to hydrate the session
+          const { data, error: sessionError } = await supabase.auth.getSession();
+          if (sessionError) throw sessionError;
+          if (!data.session && !hashParams.get('access_token')) {
+            throw new Error('No active session or verification token found in callback URL.');
+          }
         }
 
+        if (!active) return;
         toast.success('Signed in successfully');
         navigate('/tickets', { replace: true });
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'OAuth sign-in failed.');
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'Authentication failed.');
       }
     };
 
-    void completeOAuthLogin();
+    void completeAuth();
+    return () => {
+      active = false;
+    };
   }, [navigate]);
 
   if (error) {
