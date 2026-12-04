@@ -88,18 +88,19 @@ jobs:
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install Vercel CLI
-        run: npm install --global vercel@latest
+      - name: Install Frontend Dependencies & Vercel CLI
+        run: |
+          npm install
+          npm install --global vercel@latest
 
       - name: Pull Vercel Production Environment
         run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Build Production Bundle with Encrypted Secrets
         run: |
-          vercel build --prod --token=${{ secrets.VERCEL_TOKEN }} \
-            --build-env VITE_SUPABASE_URL="${{ secrets.VITE_SUPABASE_URL }}" \
-            --build-env VITE_SUPABASE_ANON_KEY="${{ secrets.VITE_SUPABASE_ANON_KEY }}" \
-            --build-env VITE_API_BASE_URL="${{ secrets.VITE_API_BASE_URL }}"
+          printf "VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\nVITE_API_BASE_URL=%s\n" \
+            "$VITE_SUPABASE_URL" "$VITE_SUPABASE_ANON_KEY" "$VITE_API_BASE_URL" >> .vercel/.env.production.local
+          vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Deploy Prebuilt Bundle to Vercel Production
         run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
