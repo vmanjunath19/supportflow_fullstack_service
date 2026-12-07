@@ -1,9 +1,9 @@
 # SupportFlow — Full-Stack Customer Support & Ticketing Platform
 
-[![Production CD](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/vmanjunath19/supportflow_fullstack_service)
+[![Production CD](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/vmanjunath19/supportflow_fullstack_service/actions/workflows/cd-production.yml)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%7C%20TypeScript%20%7C%20Vite-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://supportflow-fullstack-service.vercel.app)
-[![Backend](https://img.shields.io/badge/Backend-FastAPI%20%7C%20Python%203.13-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![Database & Auth](https://img.shields.io/badge/Database%20%26%20Auth-Supabase%20PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
+[![Backend](https://img.shields.io/badge/Backend-FastAPI%20%7C%20Python%203.13-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://supportflow-fullstack-service.onrender.com/docs)
+![Database & Auth](https://img.shields.io/badge/Database%20%26%20Auth-Supabase%20PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
 [![Deployment](https://img.shields.io/badge/Hosted%20On-Vercel%20%26%20Render-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://supportflow-fullstack-service.vercel.app)
 
 **SupportFlow** is a production-grade full-stack customer support portal and ticketing service built with **React 19 + TypeScript**, **FastAPI (Python 3.13)**, and **Supabase (PostgreSQL & Auth)**. It features role-based ticket management, Help Center self-service workflows, webhook ingestion, cross-device authentication, and a gated CI/CD pipeline with 87 automated backend tests.
@@ -30,6 +30,10 @@ flowchart LR
         Webhook["Webhook Receiver<br/>(HMAC / Secret Verified)"]
     end
 
+    subgraph Auto["Automation Layer (n8n)"]
+        N8N["n8n Workflows<br/>Triage · SLA Alerts · Enrichment"]
+    end
+
     subgraph CICD["Automated Quality Gate (GitHub Actions)"]
         Gate["87 Pytest Unit/Pentest Suites<br/>+ Vitest & TypeScript Build"]
     end
@@ -37,7 +41,8 @@ flowchart LR
     UI -- "Auth & Session Hydration" --> SupaAuth
     UI -- "REST API (Bearer JWT)" --> FastAPI
     FastAPI -- "JWT Verification & Async Pool" --> SupaDB
-    Webhook -- "Signed Events" --> FastAPI
+    FastAPI <-- "Signed Webhook Events" --> N8N
+    Webhook -- "Verified Payloads" --> FastAPI
     Gate -. "Gated Deploy on main" .-> Client
     Gate -. "Gated Deploy Hook" .-> API
 ```
@@ -46,14 +51,27 @@ flowchart LR
 
 ## Key Features & Engineering Highlights
 
-* **Clean Layered Backend (`backend/app/`)**: Strict separation of concerns across `routers/`, `services/`, `repositories/`, `schemas/`, `middleware/`, and `core/` for maintainable business logic and testable database access[cite: 11].
+* **Clean Layered Backend (`backend/app/`)**: Strict separation of concerns across `routers/`, `services/`, `repositories/`, `schemas/`, `middleware/`, and `core/` for maintainable business logic and testable database access.
 * **Security-First Authentication**:
   * Supports Email/Password, OAuth (Google & GitHub), and cross-device email confirmation (`implicit` + `token_hash` callback handling so signups initiated on desktop confirm seamlessly on mobile clients).
   * Backend JWT verification middleware plus dedicated security penetration test suites (`test_security_pentest.py`) validating token signatures, expiry, and role claims.
 * **Gated Production CI/CD (`.github/workflows/cd-production.yml`)**:
-  * Every push to `main` executes **87 backend `pytest` tests** and **frontend `vitest` + `tsc` typechecks** in `pre-deploy-verify` before triggering Render container rebuilds or Vercel prebuilt production deployments[cite: 11, 12].
-* **Containerized & Cloud-Ready**: Ships with multi-environment `Dockerfile`, `docker-compose.yml` for local orchestration, `render.yml` Blueprints, and `vercel.json` SPA routing rules[cite: 11, 12].
+  * Every push to `main` executes **87 backend `pytest` tests** and **frontend `vitest` + `tsc` typechecks** in `pre-deploy-verify` before triggering Render container rebuilds or Vercel prebuilt production deployments.
+* **Containerized & Cloud-Ready**: Ships with multi-environment `Dockerfile`, `docker-compose.yml` for local orchestration, `render.yml` Blueprints, and `vercel.json` SPA routing rules.
 
+---
+
+## Engineering Documentation (`docs/`)
+
+| Document | Description |
+| :--- | :--- |
+| [`docs/automation.md`](docs/automation.md) | System architecture, Mermaid sequence/state diagrams, and n8n SLA workflows |
+| [`docs/api-contract.md`](docs/api-contract.md) | REST API endpoints, request/response payloads, and error codes |
+| [`docs/openapi.json`](docs/openapi.json) | Machine-readable OpenAPI 3.1 specification |
+| [`docs/schema.md`](docs/schema.md) | PostgreSQL table schemas, relationships, and Row-Level Security (RLS) policies |
+| [`docs/security.md`](docs/security.md) | JWT verification, RBAC model, HMAC webhook signing, and threat mitigations |
+| [`docs/environment_setup.md`](docs/environment_setup.md) | Local Docker Compose and cloud environment setup guide |
+| [`docs/specs/mvp-specification.md`](docs/specs/mvp-specification.md) | Core product requirements and functional acceptance criteria |
 ---
 
 ## Repository Structure
@@ -61,7 +79,7 @@ flowchart LR
 ```text
 supportflow_fullstack_service/
 ├── .github/workflows/       # Gated CI/CD pipelines (pre-deploy-verify -> Render & Vercel)
-├── automation/              # Operational & workflow automation scripts
+├── automation/              # n8n workflow definitions & automation scripts
 ├── backend/
 │   ├── app/
 │   │   ├── core/            # Config, Pydantic settings, JWT & security utilities
@@ -77,6 +95,7 @@ supportflow_fullstack_service/
 │   ├── test/                # 87 pytest unit, integration, and security pentests
 │   ├── Dockerfile           # Production container image definition
 │   └── pyproject.toml       # Python 3.13 dependencies & Ruff/Pytest config
+├── docs/                    # Architecture, API contracts, security & automation specs
 ├── frontend/
 │   ├── src/                 # React 19 components, pages, hooks, and Supabase client
 │   ├── package.json         # Vite, Tailwind CSS v4, TanStack Query, Zod, Vitest
@@ -97,7 +116,7 @@ supportflow_fullstack_service/
 
 ### 1. Clone the Repository
 ```bash
-git clone [https://github.com/](https://github.com/)<your-username>/supportflow_fullstack_service.git
+git clone [https://github.com/vmanjunath19/supportflow_fullstack_service.git](https://github.com/vmanjunath19/supportflow_fullstack_service.git)
 cd supportflow_fullstack_service
 ```
 
@@ -177,8 +196,3 @@ npm run build
    Pure client-side SPAs lose `localStorage` PKCE verifiers when a user signs up on a desktop browser and taps the confirmation link inside a mobile email client (e.g., iOS Gmail). Configuring `flowType: 'implicit'` alongside a multi-strategy `/auth/callback` handler (`code`, `token_hash`, and hash session hydration) ensures reliable onboarding across devices.
 3. **Hermetic CI Test Isolation**:
    `backend/test/conftest.py` automatically mocks external PostgreSQL connection pools and injects synthetic auth overrides for standard route tests while selectively bypassing mocks during `test_security_pentest.py` so real JWT cryptographic validation is verified on every CI run.
-
----
-
-## Cleanup Tip Before Pushing
-Notice two local archive files in your file explorer (`backend/backend_cumpressed.zip` and `frontend/frontendCompresed.zip`)[cite: 11, 12]—make sure those `.zip` archives are removed or listed in `.gitignore` before committing so your repository stays clean for reviewers.

@@ -151,18 +151,21 @@ app = FastAPI(
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    openapi_url="/openapi.json",
     lifespan=lifespan,
     title=settings.app_name,
+    description=(
+        "Full-stack customer support and ticketing REST API featuring JWT RBAC, "
+        "automated priority/SLA classification, background escalation workers, and signed n8n webhooks."
+    ),
     debug=settings.debug,
 )
 
 # Routers
 app.include_router(auth.router)
-app.include_router(webhooks.router, prefix="/api/v1/webhooks", tags=["Webhooks"])
+app.include_router(webhooks.router, prefix="/api/v1/webhooks")
 app.include_router(health.router)
-app.include_router(
-    classification.router, prefix=settings.api_v1_prefix, tags=["Classification"]
-)
+app.include_router(classification.router, prefix=settings.api_v1_prefix)
 app.include_router(tickets.router, prefix="/api/v1/tickets")
 app.include_router(tickets.router, prefix="/api/tickets", include_in_schema=False)
 
