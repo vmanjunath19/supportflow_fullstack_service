@@ -1,6 +1,6 @@
 # SupportFlow Incident Automation API Contract
 
-- **Base URL (Local):** `http://127.0.0.1:8000`
+- **Base URL (Local):** `https://supportflow-fullstack-service.vercel.app`
 - **OpenAPI 3.1 Specification:** [`docs/openapi.json`](./openapi.json)
 - **Interactive Swagger UI:** `GET /docs`
 - **ReDoc Reference:** `GET /redoc`
